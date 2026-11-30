@@ -201,7 +201,7 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
 
   const showPrimary = !isDone && actions.isRestored;
   // Only a genuinely FUTURE date blocks check-in. A past-date SCHEDULED job
-  // (neither today nor past-ended is false → !isToday && !pastEnd === future)
+  // (a future date is neither today nor past its end: !isToday && !pastEnd)
   // stays actionable so an overdue job can still be checked in/out — the backend
   // accepts a start/finish after the scheduled day (#13). `pastEnd` distinguishes
   // a past date from a future one, which `!isToday` alone cannot.
