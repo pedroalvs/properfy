@@ -66,7 +66,16 @@ beforeEach(async () => {
   );
 });
 
-const SCHEDULED_DATE = new Date('2026-08-01T00:00:00.000Z');
+// A near-future civil date. The #22 Sydney guards (date-past and same-day
+// end-of-window) now refuse accepting an offer whose date/window has passed;
+// this test exercises the accept→notification path, not expiry, so seed a date
+// that stays ahead of Sydney's clock instead of a fixed day that goes stale.
+const SCHEDULED_DATE = (() => {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d;
+})();
 
 function rand(): string {
   return Math.random().toString(36).slice(2, 10);
