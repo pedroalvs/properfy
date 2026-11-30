@@ -102,6 +102,62 @@ describe('PrismaServiceGroupRepository marketplace filters', () => {
     expect(result[0]).toMatchObject({ groupSize: 1, appointmentCount: 1 });
   });
 
+  // #22: the offer date filter is bound to the platform timezone (Sydney), never
+  // the DB server's UTC `CURRENT_DATE`. 20:00Z on 2026-03-20 is 2026-03-21 07:00 in
+  // Sydney (AEDT) — Sydney has rolled over, UTC has not — so the bound civil date
+  // must be 2026-03-21.
+  const SYDNEY_ROLLED_OVER = new Date('2026-03-20T20:00:00Z');
+
+  function assertSydneyDateSql(text: string, values: unknown[]) {
+    expect(text).not.toContain('CURRENT_DATE');
+    expect(text).toContain('sg.scheduled_date >=');
+    expect(text).toContain('::date');
+    expect(values).toContain('2026-03-21'); // Sydney civil "today", not UTC's 2026-03-20
+  }
+
+  it('binds Sydney today for the offers list (#22)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(SYDNEY_ROLLED_OVER);
+    try {
+      const queryRaw = vi.fn().mockResolvedValue([]);
+      const findMany = vi.fn().mockResolvedValue([]);
+      const repo = new PrismaServiceGroupRepository({ $queryRaw: queryRaw, serviceGroup: { findMany } } as any);
+      await repo.findPublishedForInspector('inspector-1', ['st-1'], [], { page: 1, pageSize: 20, sortOrder: 'asc' }, null);
+      const { text, values } = renderRaw(queryRaw.mock.calls[0]);
+      assertSydneyDateSql(text, values);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('binds Sydney today for the offers count (#22)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(SYDNEY_ROLLED_OVER);
+    try {
+      const queryRaw = vi.fn().mockResolvedValue([]);
+      const repo = new PrismaServiceGroupRepository({ $queryRaw: queryRaw } as any);
+      await repo.countPublishedForInspector('inspector-1', ['st-1'], [], null);
+      const { text, values } = renderRaw(queryRaw.mock.calls[0]);
+      assertSydneyDateSql(text, values);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('binds Sydney today for the offer-detail eligibility gate (#22)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(SYDNEY_ROLLED_OVER);
+    try {
+      const queryRaw = vi.fn().mockResolvedValue([]); // no eligible row → returns null, no findUnique
+      const repo = new PrismaServiceGroupRepository({ $queryRaw: queryRaw } as any);
+      await repo.findPublishedOfferDetail('sg-1', 'inspector-1', ['st-1'], [], null);
+      const { text, values } = renderRaw(queryRaw.mock.calls[0]);
+      assertSydneyDateSql(text, values);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('excludes soft-deleted appointments from the offers list, matching the detail view', async () => {
     const queryRaw = vi.fn().mockResolvedValue([{ id: 'sg-1' }]);
     const findMany = vi.fn().mockResolvedValue([]);

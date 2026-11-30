@@ -28,6 +28,7 @@ import { phoneColumnSearchClauses } from '../../../shared/infrastructure/phone-s
 import { ADDABLE_GROUP_STATUSES, LINKABLE_GROUP_STATUSES, TERMINAL_GROUP_STATUSES } from '../domain/service-group.validator';
 import { computeWindowAvailability } from '../domain/portal-slot-capacity';
 import { formatDate, startOfPlatformToday } from '../../../shared/domain/timezone-date';
+import { platformTodayDateStr } from '../domain/offer-availability';
 
 /** Same idiom as prisma-confirmation-cycle.repository.ts — the tx client is a narrowed PrismaClient. */
 type DbClient = PrismaClient | Prisma.TransactionClient;
@@ -756,6 +757,17 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     });
   }
 
+  /**
+   * "The offer is not past", in the **platform timezone** (Sydney), shared by the
+   * marketplace list/count/detail queries. `scheduled_date >= today` compares against
+   * Sydney's civil date (`${todayStr}::date`), NOT Postgres `CURRENT_DATE` (UTC) — the
+   * UTC compare listed yesterday's offers for the ~10 h each morning Sydney has rolled
+   * over but UTC has not. (#22)
+   */
+  private openOfferDateSql(todayStr: string): Prisma.Sql {
+    return Prisma.sql`sg.scheduled_date >= ${todayStr}::date`;
+  }
+
   async countPublishedForInspector(
     inspectorId: string,
     inspectorServiceTypes: string[],
@@ -766,11 +778,12 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
       return 0;
     }
 
+    const todayStr = platformTodayDateStr();
     const rows = await this.prisma.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) AS count
       FROM service_groups sg
       WHERE sg.status = 'PUBLISHED'
-        AND sg.scheduled_date >= CURRENT_DATE
+        AND ${this.openOfferDateSql(todayStr)}
         AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
         ${this.earlyAccessExclusionSql(earlyAccess)}
     `;
@@ -790,12 +803,13 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     }
 
     // Verify the inspector is eligible for this specific group
+    const todayStr = platformTodayDateStr();
     const eligibleRows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT sg.id
       FROM service_groups sg
       WHERE sg.id = ${groupId}
         AND sg.status = 'PUBLISHED'
-        AND sg.scheduled_date >= CURRENT_DATE
+        AND ${this.openOfferDateSql(todayStr)}
         AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
         ${this.earlyAccessExclusionSql(earlyAccess)}
     `;
@@ -937,11 +951,12 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     // The id tiebreaker keeps pagination stable. The early-access exclusion is in
     // the WHERE so it is applied BEFORE LIMIT/OFFSET (a hidden group never consumes
     // a page slot and the count stays in step with the list).
+    const todayStr = platformTodayDateStr();
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT sg.id
       FROM service_groups sg
       WHERE sg.status = 'PUBLISHED'
-        AND sg.scheduled_date >= CURRENT_DATE
+        AND ${this.openOfferDateSql(todayStr)}
         AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
         ${this.earlyAccessExclusionSql(earlyAccess)}
       ORDER BY sg.scheduled_date ASC, sg.id ASC
