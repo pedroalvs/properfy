@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import type { InspectorAvailabilityResponse, AvailabilityTemplate } from '@properfy/shared';
 import { AvailabilityCell } from './AvailabilityCell';
 import { Button } from '@/components/ui/Button';
+import { summarizeAvailability } from '../lib/availability-summary';
 import { useUpdateInspectorAvailabilityTemplate } from '../hooks/useUpdateInspectorAvailabilityTemplate';
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
@@ -25,6 +26,7 @@ interface EditableAvailabilityGridProps {
 export function EditableAvailabilityGrid({ availability, onDirtyChange }: EditableAvailabilityGridProps) {
   const [localTemplate, setLocalTemplate] = useState<AvailabilityTemplate>(availability.template);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const { mutateAsync, isPending } = useUpdateInspectorAvailabilityTemplate();
 
   // Resync local state whenever the source-of-truth template changes underneath
@@ -40,6 +42,8 @@ export function EditableAvailabilityGrid({ availability, onDirtyChange }: Editab
   }, [isDirty, onDirtyChange]);
 
   const toggle = useCallback((day: DayKey, slot: SlotKey) => {
+    // A fresh edit invalidates the last "saved" confirmation.
+    setSavedMsg(null);
     setLocalTemplate((prev) => ({
       ...prev,
       [day]: { ...prev[day], [slot]: !prev[day][slot] },
@@ -48,8 +52,10 @@ export function EditableAvailabilityGrid({ availability, onDirtyChange }: Editab
 
   const handleSave = useCallback(async () => {
     setErrorMsg(null);
+    setSavedMsg(null);
     try {
       await mutateAsync(localTemplate);
+      setSavedMsg(`Availability saved · ${summarizeAvailability(localTemplate)}`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save');
     }
@@ -77,6 +83,10 @@ export function EditableAvailabilityGrid({ availability, onDirtyChange }: Editab
 
       {errorMsg && (
         <p role="alert" className="text-xs text-destructive">{errorMsg}</p>
+      )}
+
+      {savedMsg && !errorMsg && (
+        <p role="status" className="text-xs font-medium text-success">{savedMsg}</p>
       )}
 
       <Button

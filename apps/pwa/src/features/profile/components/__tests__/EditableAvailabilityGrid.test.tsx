@@ -117,4 +117,34 @@ describe('EditableAvailabilityGrid', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
   });
+
+  it('confirms a successful save with a summary of the selected days (#28)', async () => {
+    mockMutateAsync.mockResolvedValue({});
+    const Wrapper = makeWrapper();
+    render(
+      <Wrapper><EditableAvailabilityGrid availability={AVAILABILITY} /></Wrapper>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+
+    // AVAILABILITY has mon/wed/fri active → the summary lists those days.
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent(/Availability saved/i);
+    expect(status).toHaveTextContent('Mon, Wed, Fri');
+  });
+
+  it('clears the saved confirmation once the grid is edited again (#28)', async () => {
+    mockMutateAsync.mockResolvedValue({});
+    const Wrapper = makeWrapper();
+    render(
+      <Wrapper><EditableAvailabilityGrid availability={AVAILABILITY} /></Wrapper>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /save/i }));
+    await screen.findByRole('status');
+
+    // Editing any cell invalidates the "saved" confirmation.
+    fireEvent.click(screen.getAllByRole('button', { name: /AM/i })[1]!); // Tue AM
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });
