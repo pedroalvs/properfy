@@ -763,15 +763,22 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
    * Sydney's civil date (`${todayStr}::date`), NOT Postgres `CURRENT_DATE` (UTC) — the
    * UTC compare listed yesterday's offers for the ~10 h each morning Sydney has rolled
    * over but UTC has not (#22). The same-day guard also drops an offer whose time window
-   * has already ended (`time_slot_end < now`, Sydney). A malformed `time_window` fails
-   * **open** (the regex guard skips the time compare) so bad data never hides an offer.
+   * has already ended (`time_slot_end < now`, Sydney). Both ends are zero-padded
+   * `HH:mm`, so a **string** comparison is chronological — no `::time` cast, which a
+   * malformed row (passing a loose regex but not a real time, e.g. `25:99`) would make
+   * fail query-wide. A `CASE` guarantees the strict-regex guard runs before the compare,
+   * and a malformed `time_window` fails **open** (`ELSE false`) so bad data never hides
+   * an offer.
    */
   private openOfferWindowSql(todayStr: string, nowTime: string): Prisma.Sql {
     return Prisma.sql`sg.scheduled_date >= ${todayStr}::date
         AND NOT (
           sg.scheduled_date = ${todayStr}::date
-          AND sg.time_window ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'
-          AND split_part(sg.time_window, '-', 2)::time < ${nowTime}::time
+          AND CASE
+            WHEN sg.time_window ~ '^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-4]):[0-5][0-9]$'
+              THEN split_part(sg.time_window, '-', 2) < ${nowTime}
+            ELSE false
+          END
         )`;
   }
 

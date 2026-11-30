@@ -11,7 +11,9 @@ import { formatDate, startOfPlatformToday } from '../../../shared/domain/timezon
  */
 export type OfferExpiry = 'OK' | 'DATE_PAST' | 'WINDOW_PAST';
 
-const TIME_WINDOW_RE = /^(\d{2}:\d{2})-(\d{2}:\d{2})$/;
+// Strict HH:mm-HH:mm (valid hour/minute ranges), mirroring the repo's SQL guard so
+// the helper and the query agree on which windows are well-formed.
+const TIME_WINDOW_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-4]):[0-5][0-9]$/;
 
 /** Current wall-clock `HH:mm` in `timeZone` for the given instant (injectable for tests). */
 export function wallTimeHHmmInTz(now: Date, timeZone: string): string {
