@@ -50,14 +50,15 @@ export function DaySelectorStrip({ days, selectedDate, onDaySelect, appointmentC
         const hasUrgent = urgentDays?.has(dateStr) ?? false;
 
         // v3 day cell: a small weekday+date label on top ("Today" / "Mon 21"), with
-        // the job COUNT as the prominent number below ("—" for a zero-job day). When
-        // no counts are supplied at all, the cell falls back to the date number.
+        // the job COUNT as the prominent number below ("0", muted, for a zero-job day).
+        // When no counts are supplied at all, the cell falls back to the date number.
         const countsProvided = appointmentCounts !== undefined;
         const count = appointmentCounts?.[dateStr] ?? 0;
-        // With counts (the real app): weekday+date label + count number ("—" if zero).
+        // With counts (the real app): weekday+date label + count number ("0" if zero).
         // Without counts (defensive): weekday label + date number (the pre-v3 fallback).
         const label = countsProvided ? (isToday ? 'Today' : `${weekday} ${day}`) : weekday;
-        const primary = countsProvided ? (count > 0 ? String(count) : '—') : day;
+        const isZeroJobDay = countsProvided && count === 0;
+        const primary = countsProvided ? String(count) : day;
         const showCount = countsProvided && count > 0;
         // Screen readers would otherwise hear the bare number ("Wed 18, 3"); give the
         // job count an unambiguous spoken form while the visual stays the prominent number.
@@ -88,7 +89,12 @@ export function DaySelectorStrip({ days, selectedDate, onDaySelect, appointmentC
               {label}
             </span>
             <span
-              className="text-lg font-extrabold leading-none"
+              className={cn(
+                'text-lg font-extrabold leading-none',
+                // A zero-job day is de-emphasised so it never competes with real
+                // counts; muted only when the chip isn't selected (its fill owns the ink).
+                isZeroJobDay && !isSelected && 'text-muted-foreground',
+              )}
               data-testid={showCount ? `day-count-${dateStr}` : undefined}
               aria-hidden={countsProvided || undefined}
             >

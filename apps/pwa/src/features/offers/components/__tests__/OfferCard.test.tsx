@@ -40,15 +40,21 @@ describe('OfferCard', () => {
     vi.useRealTimers();
   });
 
-  it('renders the drill-down as an outline "View details" button with a 44px touch target (#644)', () => {
+  it('renders the feed drill-down as a de-emphasised text link with a 44px touch target (#23)', () => {
     render(
       <OfferCard offer={baseOffer} state="IDLE" onAccept={onAccept} onViewDetail={vi.fn()} />,
     );
     const cta = screen.getByTestId('view-detail-button');
     expect(cta).toHaveTextContent('View details');
-    // The Button primitive enforces the 44px DS touch target and the outline variant.
+    // In the feed, "Accept offer" is the primary action and "View details" is a
+    // text link, not a competing outlined button (#23). The 44px DS floor stays.
     expect(cta.className).toContain('min-h-touch');
-    expect(cta.className).toContain('border-primary');
+    expect(cta.className).toContain('text-primary');
+    expect(cta.className).not.toContain('border-primary');
+    // The sibling Accept button carries the primary fill and takes the dominant width.
+    const accept = screen.getByTestId('accept-button');
+    expect(accept.className).toContain('bg-primary');
+    expect(accept.className).toContain('flex-1');
   });
 
   it('wires the disclosure toggle to its panel when used as an accordion header', () => {
