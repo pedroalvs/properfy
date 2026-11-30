@@ -32,7 +32,7 @@ describe('Segmented', () => {
     expect(screen.getByRole('tablist').className).toContain('mx-4');
   });
 
-  it('matches the .pf-seg geometry: 12px container, 5px padding, 4px gap, 9px/40px/700 tabs', () => {
+  it('matches the .pf-seg geometry: 12px container, 5px padding, 4px gap, 9px/44px/700 tabs', () => {
     render(<Segmented value="list" options={OPTIONS} onChange={() => {}} />);
     const tablist = screen.getByRole('tablist');
     expect(tablist.className).toContain('rounded-[12px]');
@@ -40,7 +40,8 @@ describe('Segmented', () => {
     expect(tablist.className).toContain('gap-1');
     const tab = screen.getByRole('tab', { name: 'List' });
     expect(tab.className).toContain('rounded-[9px]');
-    expect(tab.className).toContain('h-10');
+    // 44px tap target (was h-10/40px — below the 44px a11y floor, #30).
+    expect(tab.className).toContain('h-11');
     expect(tab.className).toContain('font-bold');
   });
 });

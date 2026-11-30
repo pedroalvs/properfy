@@ -63,8 +63,8 @@ describe('DaySelectorStrip', () => {
     expect(screen.getByTestId('day-chip-2026-03-20')).toHaveTextContent('20');
   });
 
-  it('shows an em dash for a zero-job day and no count testid', () => {
-    const counts = { '2026-03-18': 3 }; // 19 and 20 are zero-job days
+  it('shows a muted "0" for a zero-job day and no count testid', () => {
+    const counts = { '2026-03-18': 3, '2026-03-20': 1 }; // only 19 is a zero-job day
     renderWithProviders(
       <DaySelectorStrip
         days={days}
@@ -73,7 +73,12 @@ describe('DaySelectorStrip', () => {
         appointmentCounts={counts}
       />,
     );
-    expect(screen.getByTestId('day-chip-2026-03-19')).toHaveTextContent('—');
+    // A literal "0" reads as "no jobs here" far more clearly than an em dash (#21).
+    const zeroDay = screen.getByTestId('day-chip-2026-03-19');
+    expect(zeroDay).not.toHaveTextContent('—');
+    // The prominent number span itself is the muted "0" (not just the label).
+    const zero = screen.getByText('0');
+    expect(zero.className).toContain('text-muted-foreground');
     expect(screen.queryByTestId('day-count-2026-03-19')).not.toBeInTheDocument();
   });
 

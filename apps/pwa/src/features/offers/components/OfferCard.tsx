@@ -184,13 +184,14 @@ export const OfferCard = memo(function OfferCard({
           </div>
         )}
 
-        {/* Actions: outline "View details"/disclosure toggle + primary Accept, side by side per v3 p8 */}
-        <div className="mt-4 flex gap-2">
+        {/* Actions: primary Accept dominates; "View details" is a de-emphasised text link in
+            the feed (#23), but stays a full-width outlined disclosure toggle in the accordion. */}
+        <div className="mt-4 flex items-center gap-2">
           {onViewDetail && (
             <Button
-              variant="outlined"
+              variant={panelId ? 'outlined' : 'link'}
               onClick={onViewDetail}
-              className="flex-1 gap-1"
+              className={cn('gap-1', panelId && 'flex-1')}
               data-testid="view-detail-button"
               aria-expanded={panelId ? expanded : undefined}
               aria-controls={panelId}
