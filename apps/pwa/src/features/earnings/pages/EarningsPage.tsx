@@ -23,7 +23,8 @@ type Segment = 'earnings' | 'history';
 type BadgeTone = NonNullable<BadgeProps['tone']>;
 
 const SEGMENT_OPTIONS: ReadonlyArray<{ id: Segment; label: string }> = [
-  { id: 'earnings', label: 'This week' },
+  // "Overview" (not "This week") — the figures here are all-time, not weekly (#26).
+  { id: 'earnings', label: 'Overview' },
   { id: 'history', label: 'History' },
 ];
 
@@ -146,9 +147,9 @@ export function EarningsPage() {
 
   return (
     <div className="w-full">
-      <TopBar title="Earnings" />
+      <TopBar title="Earnings" showBack backTo="/profile" />
       <div className="flex flex-col gap-4 p-4">
-        {/* Segmented control: This week | History */}
+        {/* Segmented control: Overview | History */}
         <Segmented value={segment} options={SEGMENT_OPTIONS} onChange={setSegment} aria-label="Earnings view" />
 
         {segment === 'earnings' && summary.isLoading && (
