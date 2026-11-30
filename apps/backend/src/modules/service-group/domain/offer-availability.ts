@@ -55,8 +55,10 @@ export function classifyOfferExpiry(
   if (scheduled < today) return 'DATE_PAST';
   if (scheduled > today) return 'OK';
 
-  const match = TIME_WINDOW_RE.exec(timeWindow);
-  if (!match) return 'OK';
-  const windowEnd = match[2]!;
+  // Use the regex only as a well-formed guard, then read the FULL end `HH:mm` by
+  // splitting — the strict regex's groups capture the hour alone, so reading a group
+  // here would drop the minutes and disagree with the SQL's `split_part(...,'-',2)`.
+  if (!TIME_WINDOW_RE.test(timeWindow)) return 'OK';
+  const windowEnd = timeWindow.split('-')[1]!;
   return windowEnd < platformNowTimeHHmm(now) ? 'WINDOW_PAST' : 'OK';
 }

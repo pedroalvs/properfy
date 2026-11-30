@@ -50,6 +50,14 @@ describe('offer-availability (platform timezone)', () => {
     expect(classifyOfferExpiry(new Date('2026-03-20'), '16:00-18:00', sydneyAfternoon)).toBe('OK');
   });
 
+  it('compares the full HH:mm end, not just the hour (minutes matter)', () => {
+    const sydney1710 = new Date('2026-03-20T06:10:00Z'); // Sydney 17:10 (AEDT)
+    // Ends 17:30, now 17:10 → still open (would wrongly read WINDOW_PAST if only the hour compared).
+    expect(classifyOfferExpiry(new Date('2026-03-20'), '08:00-17:30', sydney1710)).toBe('OK');
+    // Ends 17:00, now 17:10 → passed.
+    expect(classifyOfferExpiry(new Date('2026-03-20'), '08:00-17:00', sydney1710)).toBe('WINDOW_PAST');
+  });
+
   it('fails open on a malformed time window (never hides on bad data)', () => {
     expect(classifyOfferExpiry(new Date('2026-03-20'), 'all day', sydneyAfternoon)).toBe('OK');
     expect(classifyOfferExpiry(new Date('2026-03-20'), '', sydneyAfternoon)).toBe('OK');
