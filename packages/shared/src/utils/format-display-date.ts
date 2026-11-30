@@ -115,20 +115,27 @@ function shortDayLabelFormatter(timeZone: string): Intl.DateTimeFormat {
 }
 
 /**
- * A `Mon 21 Dec` label for a **civil date**, always read at UTC so no timezone
- * ever shifts the calendar day. One instance suffices (the zone never varies).
+ * Fixed English short weekday/month names for the `Mon 21 Dec` civil-date label.
+ * A civil date has no timezone, so the parts are read straight from the date's
+ * UTC components and these arrays — never from `Intl`, whose short-month token
+ * differs between ICU/Node builds (`'Jul'` vs `'Jul.'`) and broke the label
+ * under the CI Node version.
  */
-let civilDayLabelFormatterCached: Intl.DateTimeFormat | undefined;
-function civilDayLabelFormatter(): Intl.DateTimeFormat {
-  if (!civilDayLabelFormatterCached) {
-    civilDayLabelFormatterCached = buildFormatter(
-      'UTC',
-      { weekday: 'short', day: 'numeric', month: 'short' },
-      'en-AU',
-    );
-  }
-  return civilDayLabelFormatterCached;
-}
+const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
 
 function wallTimeFormatter(timeZone: string): Intl.DateTimeFormat {
   let formatter = wallTimeFormatters.get(timeZone);
@@ -211,9 +218,10 @@ export function formatCivilDate(value: string | Date | null | undefined): string
  * `scheduledDate`-style calendar days; use `formatShortDayLabel` for instants.
  *
  * Accepts the `YYYY-MM-DD` wire shape or a `Date` from a Prisma `@db.Date`
- * column (UTC-midnight anchored). Assembled from `formatToParts` so it is stable
- * across ICU / Node versions. Nullish/empty input yields `''`; unparseable or
- * calendar-invalid input is returned unchanged.
+ * column (UTC-midnight anchored). Assembled from fixed English weekday/month
+ * arrays (not `Intl`), so it is byte-identical across ICU / Node versions.
+ * Nullish/empty input yields `''`; unparseable or calendar-invalid input is
+ * returned unchanged.
  */
 export function formatCivilDayLabel(value: string | Date | null | undefined): string {
   if (value == null || value === '') return '';
@@ -239,8 +247,7 @@ export function formatCivilDayLabel(value: string | Date | null | undefined): st
   }
 
   const date = new Date(Date.UTC(year, month - 1, day));
-  const parts = partsOf(civilDayLabelFormatter(), date);
-  return `${parts.weekday} ${parts.day} ${parts.month}`;
+  return `${SHORT_WEEKDAYS[date.getUTCDay()]} ${day} ${SHORT_MONTHS[month - 1]}`;
 }
 
 /**
