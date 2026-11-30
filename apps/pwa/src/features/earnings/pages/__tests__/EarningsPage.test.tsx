@@ -57,7 +57,19 @@ describe('EarningsPage', () => {
     });
   });
 
-  it('lays the "This week" dashboard out as a 2-column overview grid on tablet', async () => {
+  it('labels the overview tab honestly (not "This week" for an all-time figure) (#26)', async () => {
+    renderWithProviders(<EarningsPage />);
+    // The segment shows all-time approved, so it must not promise weekly figures.
+    expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'This week' })).toBeNull();
+  });
+
+  it('renders a back control so Earnings can return to the More hub (#26)', async () => {
+    renderWithProviders(<EarningsPage />);
+    expect(await screen.findByTestId('back-button')).toBeInTheDocument();
+  });
+
+  it('lays the overview dashboard out as a 2-column grid on tablet', async () => {
     renderWithProviders(<EarningsPage />);
     const dash = await screen.findByTestId('earnings-dashboard');
     expect(dash.className).toContain('md:grid');
