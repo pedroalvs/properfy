@@ -10,6 +10,7 @@ import type { IInspectorRepository } from '../../../inspector/domain/inspector.r
 import type { IAvailabilitySlotRepository } from '../../../inspector/domain/availability-slot.repository';
 import type { IOfferEarlyAccessPolicy } from '../../domain/offer-early-access.policy';
 import { isGroupInEarlyAccess, offerOpensAt } from '../../domain/early-access';
+import { classifyOfferExpiry } from '../../domain/offer-availability';
 import {
   ServiceGroupNotFoundError,
   ServiceGroupInvalidStatusError,
@@ -20,6 +21,7 @@ import {
   InspectorInactiveError,
   AppointmentsNotAwaitingInspectorError,
   OfferEarlyAccessOnlyError,
+  ServiceGroupDateInPastError,
 } from '../../domain/service-group.errors';
 
 /** Minimal logger port for the denied-accept info log (no PII). */
@@ -92,6 +94,13 @@ export class AcceptOfferUseCase {
         throw new GroupAlreadyAcceptedError();
       }
       throw new ServiceGroupInvalidStatusError('PUBLISHED', group.status);
+    }
+
+    // The offer's date must not be in the past, in the platform timezone — the
+    // list/detail queries already hide a past-dated offer, but an inspector can
+    // still hold a cached id for one, and the accept path has no date filter (#22).
+    if (classifyOfferExpiry(group.scheduledDate, new Date()) === 'DATE_PAST') {
+      throw new ServiceGroupDateInPastError();
     }
 
     if (!inspector.supportsServiceType(group.serviceTypeId)) {

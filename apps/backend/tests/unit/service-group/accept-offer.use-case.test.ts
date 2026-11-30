@@ -28,7 +28,9 @@ function makeGroup(overrides: Partial<ConstructorParameters<typeof ServiceGroupE
     groupSize: 5,
     offeredCount: 1,
     confirmedCount: 0,
-    scheduledDate: new Date('2026-04-01'),
+    // Far future so the offer is never "expired" by the #22 window guard regardless
+    // of the real clock; tests that exercise expiry override scheduledDate explicitly.
+    scheduledDate: new Date('2099-04-01'),
     timeWindow: '08:00-12:00',
     assignedInspectorId: null,
     publishedAt: new Date(),
@@ -492,6 +494,38 @@ describe('AcceptOfferUseCase', () => {
 
     expect(result.status).toBe('ACCEPTED');
     expect(slotRepo.decrementCapacity).not.toHaveBeenCalled();
+  });
+
+  describe('offer expiry (#22)', () => {
+    it('rejects an offer whose scheduled date has already passed, without accepting', async () => {
+      vi.mocked(inspectorRepo.findById).mockResolvedValue(makeInspector());
+      vi.mocked(serviceGroupRepo.findById).mockResolvedValue(
+        makeGroupWithAppointments({ scheduledDate: new Date('2020-01-01') }),
+      );
+
+      await expect(
+        useCase.execute({ groupId: 'group-1', inspectorId: 'inspector-1', actor: makeActor() }),
+      ).rejects.toThrow(expect.objectContaining({ code: 'SERVICE_GROUP_DATE_IN_PAST' }));
+      expect(serviceGroupRepo.acceptOptimistic).not.toHaveBeenCalled();
+    });
+
+    it('still accepts a group scheduled for today (same-day offers stay acceptable)', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-20T04:00:00Z')); // Sydney 2026-03-20 15:00 (AEDT)
+      try {
+        vi.mocked(inspectorRepo.findById).mockResolvedValue(makeInspector());
+        vi.mocked(serviceGroupRepo.findById).mockResolvedValue(
+          makeGroupWithAppointments({ scheduledDate: new Date('2026-03-20'), timeWindow: '08:00-12:00' }),
+        );
+        vi.mocked(serviceGroupRepo.acceptOptimistic).mockResolvedValue(1);
+        vi.mocked(serviceGroupRepo.scheduleAppointments).mockResolvedValue(5);
+
+        const result = await useCase.execute({ groupId: 'group-1', inspectorId: 'inspector-1', actor: makeActor() });
+        expect(result.status).toBe('ACCEPTED');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   describe('early access (F08-2)', () => {
