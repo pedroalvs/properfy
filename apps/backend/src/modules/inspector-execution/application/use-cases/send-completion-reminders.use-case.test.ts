@@ -46,15 +46,17 @@ function build(opts: {
     opts.publish ?? { execute: vi.fn().mockResolvedValue({ noticeId: 'n1', created: true }) };
   const auditService = { log: vi.fn() };
   const logger = { info: vi.fn(), error: vi.fn(), warn: vi.fn() };
+  const noticeRepo = { archiveActiveSystemByDedupeKeyPrefix: vi.fn().mockResolvedValue(0) };
   const useCase = new SendCompletionRemindersUseCase(
     reader as never,
     platformSettings as never,
     tenantTimezoneLookup as never,
     publishNotice as never,
+    noticeRepo as never,
     auditService as never,
     logger as never,
   );
-  return { useCase, reader, publishNotice, auditService, logger };
+  return { useCase, reader, publishNotice, auditService, logger, noticeRepo };
 }
 
 describe('SendCompletionRemindersUseCase', () => {
@@ -75,7 +77,7 @@ describe('SendCompletionRemindersUseCase', () => {
       inspectorIds: ['insp-1'],
       title: 'Finish your inspection',
       body: "INS-0042 at 12 King St, Newtown was due by 11:00. Check in when you arrive, or tell operations if you can't do it.",
-      dedupeKey: 'completion-reminder:apt-1:2026-11-04:insp-1',
+      dedupeKey: 'completion-reminder:apt-1:2026-11-04:insp-1:NOT_STARTED',
       targetPath: '/schedule/apt-1',
     });
     expect(ctx.auditService.log).toHaveBeenCalledWith(
@@ -94,10 +96,26 @@ describe('SendCompletionRemindersUseCase', () => {
     expect(ctx.publishNotice.execute).toHaveBeenCalledWith(
       expect.objectContaining({
         body: 'Did you finish INS-0042 at 12 King St, Newtown? Check out in the app so the job is marked done.',
+        dedupeKey: 'completion-reminder:apt-1:2026-11-04:insp-1:IN_PROGRESS',
       }),
     );
     expect(ctx.auditService.log).toHaveBeenCalledWith(
       expect.objectContaining({ metadata: expect.objectContaining({ variant: 'IN_PROGRESS' }) }),
+    );
+  });
+
+  it('archives the stale "Check in" variant when the reminder flips to "Check out" (#25)', async () => {
+    const ctx = build({ candidates: [candidate({ executionState: 'IN_PROGRESS' })] });
+    await ctx.useCase.execute();
+    // The opposite (NOT_STARTED) variant's exact key is archived so only one shows.
+    expect(ctx.noticeRepo.archiveActiveSystemByDedupeKeyPrefix).toHaveBeenCalledWith(
+      'completion-reminder:apt-1:2026-11-04:insp-1:NOT_STARTED',
+      expect.any(Date),
+    );
+    // ...and the IN_PROGRESS one is NOT archived (it is the one we publish).
+    expect(ctx.noticeRepo.archiveActiveSystemByDedupeKeyPrefix).not.toHaveBeenCalledWith(
+      'completion-reminder:apt-1:2026-11-04:insp-1:IN_PROGRESS',
+      expect.any(Date),
     );
   });
 

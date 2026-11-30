@@ -174,18 +174,43 @@ export function getInspectorNoticeDeliverExpireMinutes(recipientCount: number): 
  */
 export const COMPLETION_REMINDER_DEDUPE_PREFIX = 'completion-reminder';
 
+/**
+ * Whether the inspector has checked in yet. Part of the dedupe key so the
+ * "Check in" (NOT_STARTED) and "Check out" (IN_PROGRESS) reminders are DISTINCT
+ * notices — otherwise, once the "Check in" notice exists, the publish dedupe would
+ * suppress the "Check out" one and the reminder would never flip verbs (#25).
+ */
+export type CompletionReminderVariant = 'NOT_STARTED' | 'IN_PROGRESS';
+
 export interface CompletionReminderDedupeKeyParts {
   appointmentId: string;
   /** Civil date (`YYYY-MM-DD`) of the job in the agency timezone. */
   civilDate: string;
   inspectorId: string;
+  /** Execution phase; appended so NOT_STARTED and IN_PROGRESS are distinct keys (#25). */
+  variant?: CompletionReminderVariant;
 }
 
-/** `completion-reminder:{appointmentId}:{civilDate}:{inspectorId}` (L-F03-03, D22). */
+/**
+ * `completion-reminder:{appointmentId}:{civilDate}:{inspectorId}[:{variant}]` (L-F03-03,
+ * D22; variant added in #25). The appointment id stays at split index 1, so the Live
+ * Day prefix parser and `COMPLETION_REMINDER_DEDUPE_PREFIX` matchers are unaffected.
+ */
 export function buildCompletionReminderDedupeKey({
   appointmentId,
   civilDate,
   inspectorId,
+  variant,
 }: CompletionReminderDedupeKeyParts): string {
-  return `${COMPLETION_REMINDER_DEDUPE_PREFIX}:${appointmentId}:${civilDate}:${inspectorId}`;
+  const base = `${COMPLETION_REMINDER_DEDUPE_PREFIX}:${appointmentId}:${civilDate}:${inspectorId}`;
+  return variant ? `${base}:${variant}` : base;
+}
+
+/**
+ * The dedupe-key prefix matching **every** completion reminder of one appointment
+ * (all dates / inspectors / variants). Used to archive a job's reminders when it
+ * leaves SCHEDULED or its inspector is reassigned, so no ghost reminder lingers (#25).
+ */
+export function buildCompletionReminderAppointmentPrefix(appointmentId: string): string {
+  return `${COMPLETION_REMINDER_DEDUPE_PREFIX}:${appointmentId}:`;
 }

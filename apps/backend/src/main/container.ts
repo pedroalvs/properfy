@@ -544,6 +544,7 @@ import { RejectUnconfirmedAppointmentsUseCase } from '../modules/appointment/app
 import { RejectUnconfirmedWorker } from '../modules/appointment/infrastructure/workers/reject-unconfirmed.worker';
 import { CancelEmptyGroupService } from '../modules/service-group/application/services/cancel-empty-group.service';
 import { CancelEmptyGroupOnTransitionSubscriber } from '../modules/service-group/application/subscribers/cancel-empty-group-on-transition.subscriber';
+import { ArchiveCompletionRemindersSubscriber } from '../modules/inspector-execution/application/subscribers/archive-completion-reminders.subscriber';
 import { CancelEmptyServiceGroupsUseCase } from '../modules/service-group/application/use-cases/cancel-empty-service-groups.use-case';
 import { CancelEmptyGroupsWorker } from '../modules/service-group/infrastructure/workers/cancel-empty-groups.worker';
 import { GetPortalLinkUseCase } from '../modules/rental-tenant-portal/application/use-cases/get-portal-link.use-case';
@@ -1580,7 +1581,7 @@ export function createContainer(logger: Logger): AppContainer {
   const completionReminderReader = new PrismaCompletionReminderReader(prisma);
   const sendCompletionRemindersUseCase = new SendCompletionRemindersUseCase(
     completionReminderReader, platformSettingsService, tenantTimezoneLookup,
-    publishSystemInspectorNoticeUseCase, auditService, logger,
+    publishSystemInspectorNoticeUseCase, inspectorNoticeRepo, auditService, logger,
   );
 
   // Audit use cases
@@ -2033,6 +2034,15 @@ export function createContainer(logger: Logger): AppContainer {
   new NotifyOnGroupInspectorChangeSubscriber(serviceGroupRepo, inspectorRepo, createNotificationUseCase, logger).register(domainEventBus);
 
   new CancelEmptyGroupOnTransitionSubscriber(cancelEmptyGroupService, logger).register(domainEventBus);
+
+  // Clear a job's open completion reminders when it leaves SCHEDULED or its group
+  // inspector is reassigned, so no "Finish your inspection" ghost lingers (#25).
+  new ArchiveCompletionRemindersSubscriber(
+    inspectorNoticeRepo,
+    serviceGroupRepo,
+    inspectorNoticeClock,
+    logger,
+  ).register(domainEventBus);
 
   // Satisfaction survey: extends the tenant's existing portal token and invites
   // them to rate the inspection once it is marked DONE. Requires the portal token

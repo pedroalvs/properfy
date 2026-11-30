@@ -6,6 +6,7 @@ import type { AuditService } from '../../../../shared/infrastructure/audit';
 import type { Logger } from '../../../../shared/infrastructure/logger';
 import type { ICompletionReminderReader } from '../../domain/completion-reminder.reader';
 import type { PublishSystemInspectorNoticeUseCase } from '../../../inspector-notice/application/use-cases/publish-system-inspector-notice.use-case';
+import type { IInspectorNoticeRepository } from '../../../inspector-notice/domain/inspector-notice.repository';
 
 export interface SendCompletionRemindersSummary {
   candidates: number;
@@ -30,6 +31,7 @@ export class SendCompletionRemindersUseCase {
     private readonly platformSettings: IPlatformSettingsReader,
     private readonly tenantTimezoneLookup: ITenantTimezoneLookup,
     private readonly publishNotice: PublishSystemInspectorNoticeUseCase,
+    private readonly noticeRepo: IInspectorNoticeRepository,
     private readonly auditService: AuditService,
     private readonly logger: Logger,
   ) {}
@@ -89,15 +91,32 @@ export class SendCompletionRemindersUseCase {
       }
 
       const variant = candidate.executionState === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'NOT_STARTED';
+      const otherVariant = variant === 'IN_PROGRESS' ? 'NOT_STARTED' : 'IN_PROGRESS';
       const body =
         variant === 'IN_PROGRESS'
           ? `Did you finish ${candidate.appointmentCode} at ${candidate.propertyAddress}? Check out in the app so the job is marked done.`
           : `${candidate.appointmentCode} at ${candidate.propertyAddress} was due by ${candidate.timeSlotEnd}. Check in when you arrive, or tell operations if you can't do it.`;
-      const dedupeKey = buildCompletionReminderDedupeKey({
+      const keyParts = {
         appointmentId: candidate.appointmentId,
         civilDate,
         inspectorId: candidate.inspectorId,
-      });
+      };
+      const dedupeKey = buildCompletionReminderDedupeKey({ ...keyParts, variant });
+
+      // Verb flip (#25): once the inspector checks in, the stale "Check in" reminder
+      // (the other variant) is archived so only the current "Check out" one remains.
+      // The variant is in the key, so this archives EXACTLY that opposite notice.
+      try {
+        await this.noticeRepo.archiveActiveSystemByDedupeKeyPrefix(
+          buildCompletionReminderDedupeKey({ ...keyParts, variant: otherVariant }),
+          now,
+        );
+      } catch (error) {
+        this.logger.error(
+          { err: error, appointmentId: candidate.appointmentId },
+          'Failed to archive the stale completion-reminder variant',
+        );
+      }
 
       try {
         const result = await this.publishNotice.execute({
