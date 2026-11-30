@@ -174,6 +174,16 @@ describe('AppointmentCard — check in / out', () => {
     expect(screen.getByText('Available on inspection day')).toBeInTheDocument();
   });
 
+  it('allows Check in on a past-due day so an overdue job can still be completed (#13)', () => {
+    // A past-date SCHEDULED job must not be stuck behind the future-day gate — the
+    // backend accepts a start/finish after the scheduled day (no upper bound).
+    renderWithProviders(<AppointmentCard appointment={{ ...baseAppointment, scheduledDate: '2020-01-01' }} today={TODAY} />);
+    const primary = screen.getByTestId('card-primary-action');
+    expect(primary).toHaveTextContent('Check in');
+    expect(primary).not.toBeDisabled();
+    expect(screen.queryByText('Available on inspection day')).not.toBeInTheDocument();
+  });
+
   it('checks in with the captured location and confirms with a time', async () => {
     const user = userEvent.setup();
     mockCheckIn.mockResolvedValue({ startedAt: '2026-03-18T09:42:00.000+11:00', outOfRadius: false });
