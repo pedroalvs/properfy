@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatCivilDate,
+  formatCivilDayLabel,
   formatWallTime,
   formatWallTimeRange,
   formatWallTimeWindow,
@@ -73,6 +74,31 @@ describe('formatCivilDate', () => {
     it('returns an empty string for an invalid Date', () => {
       expect(formatCivilDate(new Date('nonsense'))).toBe('');
     });
+  });
+});
+
+describe('formatCivilDayLabel', () => {
+  it('formats a YYYY-MM-DD civil date as "Mon 21 Dec" (weekday day month, single spaces)', () => {
+    expect(formatCivilDayLabel('2026-12-21')).toBe('Mon 21 Dec');
+    expect(formatCivilDayLabel('2026-03-20')).toBe('Fri 20 Mar');
+  });
+
+  it('never applies a timezone — a civil date is not shifted across a day boundary', () => {
+    // A tz-aware formatter would roll this to the 19th in a behind-UTC zone; a
+    // civil label must stay on the 20th everywhere.
+    expect(formatCivilDayLabel('2026-03-20')).toBe('Fri 20 Mar');
+  });
+
+  it('reads a @db.Date Date (UTC-midnight anchored) as its civil day', () => {
+    expect(formatCivilDayLabel(new Date('2026-12-21T00:00:00Z'))).toBe('Mon 21 Dec');
+  });
+
+  it('returns empty for nullish/empty and echoes unparseable input unchanged', () => {
+    expect(formatCivilDayLabel(null)).toBe('');
+    expect(formatCivilDayLabel(undefined)).toBe('');
+    expect(formatCivilDayLabel('')).toBe('');
+    expect(formatCivilDayLabel('not-a-date')).toBe('not-a-date');
+    expect(formatCivilDayLabel('2026-02-31')).toBe('2026-02-31'); // calendar-invalid
   });
 });
 

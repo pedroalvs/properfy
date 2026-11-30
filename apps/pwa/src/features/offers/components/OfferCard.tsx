@@ -10,7 +10,7 @@ import {
   todayInTzDateString,
 } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
-import { formatCivilDate, formatWallTimeWindow } from '@/lib/format-date';
+import { formatCivilDayLabel, formatWallTimeWindow } from '@/lib/format-date';
 import { formatCurrencyWhole } from '@/lib/format-currency';
 import {
   PROPERTY_TYPE_ICONS,
@@ -114,7 +114,7 @@ export const OfferCard = memo(function OfferCard({
             </Badge>
           )}
           <span className="text-xs font-semibold text-muted-foreground truncate">
-            {formatCivilDate(offer.scheduledDate)}
+            {formatCivilDayLabel(offer.scheduledDate)}
           </span>
         </div>
         <span className="shrink-0 text-xs font-bold text-foreground">

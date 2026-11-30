@@ -20,6 +20,7 @@ export { validateNewSchedule, validateEditedSchedule, type DateValidationResult 
 export { formatInvoiceNumber, INVOICE_NUMBER_PREFIX } from './format-invoice-number';
 export {
   formatCivilDate,
+  formatCivilDayLabel,
   formatWallTime,
   formatWallTimeRange,
   formatWallTimeWindow,
