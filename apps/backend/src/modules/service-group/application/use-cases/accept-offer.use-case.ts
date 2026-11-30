@@ -22,6 +22,7 @@ import {
   AppointmentsNotAwaitingInspectorError,
   OfferEarlyAccessOnlyError,
   ServiceGroupDateInPastError,
+  ServiceGroupTimeInPastError,
 } from '../../domain/service-group.errors';
 
 /** Minimal logger port for the denied-accept info log (no PII). */
@@ -96,11 +97,15 @@ export class AcceptOfferUseCase {
       throw new ServiceGroupInvalidStatusError('PUBLISHED', group.status);
     }
 
-    // The offer's date must not be in the past, in the platform timezone — the
-    // list/detail queries already hide a past-dated offer, but an inspector can
+    // The offer must not have expired, in the platform timezone — the list/detail
+    // queries already hide a past-date or window-ended offer, but an inspector can
     // still hold a cached id for one, and the accept path has no date filter (#22).
-    if (classifyOfferExpiry(group.scheduledDate, new Date()) === 'DATE_PAST') {
+    const expiry = classifyOfferExpiry(group.scheduledDate, group.timeWindow, new Date());
+    if (expiry === 'DATE_PAST') {
       throw new ServiceGroupDateInPastError();
+    }
+    if (expiry === 'WINDOW_PAST') {
+      throw new ServiceGroupTimeInPastError();
     }
 
     if (!inspector.supportsServiceType(group.serviceTypeId)) {

@@ -509,13 +509,31 @@ describe('AcceptOfferUseCase', () => {
       expect(serviceGroupRepo.acceptOptimistic).not.toHaveBeenCalled();
     });
 
-    it('still accepts a group scheduled for today (same-day offers stay acceptable)', async () => {
+    it("rejects today's offer once its time window has passed in Sydney, without accepting", async () => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date('2026-03-20T04:00:00Z')); // Sydney 2026-03-20 15:00 (AEDT)
       try {
         vi.mocked(inspectorRepo.findById).mockResolvedValue(makeInspector());
         vi.mocked(serviceGroupRepo.findById).mockResolvedValue(
           makeGroupWithAppointments({ scheduledDate: new Date('2026-03-20'), timeWindow: '08:00-12:00' }),
+        );
+
+        await expect(
+          useCase.execute({ groupId: 'group-1', inspectorId: 'inspector-1', actor: makeActor() }),
+        ).rejects.toThrow(expect.objectContaining({ code: 'SERVICE_GROUP_TIME_IN_PAST' }));
+        expect(serviceGroupRepo.acceptOptimistic).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("still accepts today's offer while its time window is open", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-20T04:00:00Z')); // Sydney 2026-03-20 15:00 (AEDT)
+      try {
+        vi.mocked(inspectorRepo.findById).mockResolvedValue(makeInspector());
+        vi.mocked(serviceGroupRepo.findById).mockResolvedValue(
+          makeGroupWithAppointments({ scheduledDate: new Date('2026-03-20'), timeWindow: '16:00-18:00' }),
         );
         vi.mocked(serviceGroupRepo.acceptOptimistic).mockResolvedValue(1);
         vi.mocked(serviceGroupRepo.scheduleAppointments).mockResolvedValue(5);

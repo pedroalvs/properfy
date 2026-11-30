@@ -28,7 +28,7 @@ import { phoneColumnSearchClauses } from '../../../shared/infrastructure/phone-s
 import { ADDABLE_GROUP_STATUSES, LINKABLE_GROUP_STATUSES, TERMINAL_GROUP_STATUSES } from '../domain/service-group.validator';
 import { computeWindowAvailability } from '../domain/portal-slot-capacity';
 import { formatDate, startOfPlatformToday } from '../../../shared/domain/timezone-date';
-import { platformTodayDateStr } from '../domain/offer-availability';
+import { platformNowTimeHHmm, platformTodayDateStr } from '../domain/offer-availability';
 
 /** Same idiom as prisma-confirmation-cycle.repository.ts — the tx client is a narrowed PrismaClient. */
 type DbClient = PrismaClient | Prisma.TransactionClient;
@@ -758,14 +758,21 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
   }
 
   /**
-   * "The offer is not past", in the **platform timezone** (Sydney), shared by the
+   * "The offer is still open", in the **platform timezone** (Sydney), shared by the
    * marketplace list/count/detail queries. `scheduled_date >= today` compares against
    * Sydney's civil date (`${todayStr}::date`), NOT Postgres `CURRENT_DATE` (UTC) — the
    * UTC compare listed yesterday's offers for the ~10 h each morning Sydney has rolled
-   * over but UTC has not. (#22)
+   * over but UTC has not (#22). The same-day guard also drops an offer whose time window
+   * has already ended (`time_slot_end < now`, Sydney). A malformed `time_window` fails
+   * **open** (the regex guard skips the time compare) so bad data never hides an offer.
    */
-  private openOfferDateSql(todayStr: string): Prisma.Sql {
-    return Prisma.sql`sg.scheduled_date >= ${todayStr}::date`;
+  private openOfferWindowSql(todayStr: string, nowTime: string): Prisma.Sql {
+    return Prisma.sql`sg.scheduled_date >= ${todayStr}::date
+        AND NOT (
+          sg.scheduled_date = ${todayStr}::date
+          AND sg.time_window ~ '^[0-9]{2}:[0-9]{2}-[0-9]{2}:[0-9]{2}$'
+          AND split_part(sg.time_window, '-', 2)::time < ${nowTime}::time
+        )`;
   }
 
   async countPublishedForInspector(
@@ -779,11 +786,12 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     }
 
     const todayStr = platformTodayDateStr();
+    const nowTime = platformNowTimeHHmm();
     const rows = await this.prisma.$queryRaw<[{ count: bigint }]>`
       SELECT COUNT(*) AS count
       FROM service_groups sg
       WHERE sg.status = 'PUBLISHED'
-        AND ${this.openOfferDateSql(todayStr)}
+        AND ${this.openOfferWindowSql(todayStr, nowTime)}
         AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
         ${this.earlyAccessExclusionSql(earlyAccess)}
     `;
@@ -804,12 +812,13 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
 
     // Verify the inspector is eligible for this specific group
     const todayStr = platformTodayDateStr();
+    const nowTime = platformNowTimeHHmm();
     const eligibleRows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT sg.id
       FROM service_groups sg
       WHERE sg.id = ${groupId}
         AND sg.status = 'PUBLISHED'
-        AND ${this.openOfferDateSql(todayStr)}
+        AND ${this.openOfferWindowSql(todayStr, nowTime)}
         AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
         ${this.earlyAccessExclusionSql(earlyAccess)}
     `;
@@ -952,11 +961,12 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     // the WHERE so it is applied BEFORE LIMIT/OFFSET (a hidden group never consumes
     // a page slot and the count stays in step with the list).
     const todayStr = platformTodayDateStr();
+    const nowTime = platformNowTimeHHmm();
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT sg.id
       FROM service_groups sg
       WHERE sg.status = 'PUBLISHED'
-        AND ${this.openOfferDateSql(todayStr)}
+        AND ${this.openOfferWindowSql(todayStr, nowTime)}
         AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
         ${this.earlyAccessExclusionSql(earlyAccess)}
       ORDER BY sg.scheduled_date ASC, sg.id ASC

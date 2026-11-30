@@ -187,7 +187,11 @@ async function seedOffer(
       service_type_id: opts.serviceTypeId,
       status: 'PUBLISHED',
       scheduled_date: civilToDate(opts.scheduledDate),
-      time_window: '08:00-12:00',
+      // Always-open window: these tests seed TODAY groups and assert they stay
+      // visible all day, which the #22 same-day end-of-window guard would otherwise
+      // hide after the window ends. An open window keeps the tests about early-access,
+      // not the clock.
+      time_window: '00:00-23:59',
       published_at: opts.publishedAt,
       created_by_user_id: opts.userId,
     },

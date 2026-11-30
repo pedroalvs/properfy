@@ -112,6 +112,10 @@ describe('PrismaServiceGroupRepository marketplace filters', () => {
     expect(text).not.toContain('CURRENT_DATE');
     expect(text).toContain('sg.scheduled_date >=');
     expect(text).toContain('::date');
+    // Same-day end-of-window guard (#22 follow-up): a today offer whose time window
+    // already ended in Sydney is excluded.
+    expect(text).toContain('split_part(sg.time_window');
+    expect(text).toContain('::time');
     expect(values).toContain('2026-03-21'); // Sydney civil "today", not UTC's 2026-03-20
   }
 
