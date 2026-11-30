@@ -13,6 +13,7 @@ import {
   resolveInspectorNoticeTargetPath,
   COMPLETION_REMINDER_DEDUPE_PREFIX,
   buildCompletionReminderDedupeKey,
+  buildCompletionReminderAppointmentPrefix,
 } from './inspector-notices';
 
 const UUID = '11111111-2222-4333-8444-555555555555'; // valid v4, lowercase
@@ -217,5 +218,35 @@ describe('inspector notices dedupe (F03 completion reminder)', () => {
     expect(buildCompletionReminderDedupeKey({ ...base, inspectorId: 'i1' })).not.toBe(
       buildCompletionReminderDedupeKey({ ...base, inspectorId: 'i2' }),
     );
+  });
+
+  it('appends the variant so NOT_STARTED and IN_PROGRESS are distinct keys (#25 verb flip)', () => {
+    const base = { appointmentId: 'a1', civilDate: '2026-11-03', inspectorId: 'i1' };
+    expect(buildCompletionReminderDedupeKey({ ...base, variant: 'NOT_STARTED' })).toBe(
+      'completion-reminder:a1:2026-11-03:i1:NOT_STARTED',
+    );
+    expect(buildCompletionReminderDedupeKey({ ...base, variant: 'IN_PROGRESS' })).not.toBe(
+      buildCompletionReminderDedupeKey({ ...base, variant: 'NOT_STARTED' }),
+    );
+  });
+
+  it('keeps the appointment id at split index 1 even with a variant (Live Day parser)', () => {
+    const key = buildCompletionReminderDedupeKey({
+      appointmentId: 'a1',
+      civilDate: '2026-11-03',
+      inspectorId: 'i1',
+      variant: 'IN_PROGRESS',
+    });
+    const parts = key.split(':');
+    expect(parts[0]).toBe(COMPLETION_REMINDER_DEDUPE_PREFIX);
+    expect(parts[1]).toBe('a1');
+    expect(parts.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('builds an appointment-wide archive prefix matching every variant/date/inspector', () => {
+    const prefix = buildCompletionReminderAppointmentPrefix('a1');
+    expect(prefix).toBe('completion-reminder:a1:');
+    expect(buildCompletionReminderDedupeKey({ appointmentId: 'a1', civilDate: '2026-11-03', inspectorId: 'i1', variant: 'NOT_STARTED' })).toContain(prefix);
+    expect(buildCompletionReminderDedupeKey({ appointmentId: 'a2', civilDate: '2026-11-03', inspectorId: 'i1' })).not.toContain(prefix);
   });
 });
