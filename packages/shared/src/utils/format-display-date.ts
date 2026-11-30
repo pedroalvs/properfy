@@ -114,6 +114,22 @@ function shortDayLabelFormatter(timeZone: string): Intl.DateTimeFormat {
   return formatter;
 }
 
+/**
+ * A `Mon 21 Dec` label for a **civil date**, always read at UTC so no timezone
+ * ever shifts the calendar day. One instance suffices (the zone never varies).
+ */
+let civilDayLabelFormatterCached: Intl.DateTimeFormat | undefined;
+function civilDayLabelFormatter(): Intl.DateTimeFormat {
+  if (!civilDayLabelFormatterCached) {
+    civilDayLabelFormatterCached = buildFormatter(
+      'UTC',
+      { weekday: 'short', day: 'numeric', month: 'short' },
+      'en-AU',
+    );
+  }
+  return civilDayLabelFormatterCached;
+}
+
 function wallTimeFormatter(timeZone: string): Intl.DateTimeFormat {
   let formatter = wallTimeFormatters.get(timeZone);
   if (!formatter) {
@@ -182,6 +198,49 @@ export function formatCivilDate(value: string | Date | null | undefined): string
   if (!isValidYmd(Number(year), Number(month), Number(day))) return value;
 
   return `${day}/${month}/${year}`;
+}
+
+/**
+ * Formats a **civil date** (a calendar day) as a short day label `Mon 21 Dec`
+ * (weekday, day, month — single spaces, no comma). Never applies a timezone, so
+ * the result is identical for every agency and a civil date is never shifted
+ * across a day boundary.
+ *
+ * This is the civil-date sibling of {@link formatShortDayLabel}, which takes an
+ * **instant** and would shift a `YYYY-MM-DD` by the UTC offset. Use this for
+ * `scheduledDate`-style calendar days; use `formatShortDayLabel` for instants.
+ *
+ * Accepts the `YYYY-MM-DD` wire shape or a `Date` from a Prisma `@db.Date`
+ * column (UTC-midnight anchored). Assembled from `formatToParts` so it is stable
+ * across ICU / Node versions. Nullish/empty input yields `''`; unparseable or
+ * calendar-invalid input is returned unchanged.
+ */
+export function formatCivilDayLabel(value: string | Date | null | undefined): string {
+  if (value == null || value === '') return '';
+
+  let year: number;
+  let month: number;
+  let day: number;
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    // @db.Date is UTC-midnight anchored, so UTC components ARE the civil date.
+    year = value.getUTCFullYear();
+    month = value.getUTCMonth() + 1;
+    day = value.getUTCDate();
+  } else {
+    const match = CIVIL_DATE_RE.exec(value);
+    if (!match) return value;
+    const [, y = '', m = '', d = ''] = match;
+    year = Number(y);
+    month = Number(m);
+    day = Number(d);
+    if (!isValidYmd(year, month, day)) return value;
+  }
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const parts = partsOf(civilDayLabelFormatter(), date);
+  return `${parts.weekday} ${parts.day} ${parts.month}`;
 }
 
 /**

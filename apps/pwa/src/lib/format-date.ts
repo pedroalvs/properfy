@@ -8,7 +8,9 @@
  * Pick the one matching the KIND of value you hold; none of them guess:
  *
  *   formatCivilDate        a calendar day (`scheduledDate`, `periodStart`,
- *                          `serviceDate`) — carries no timezone
+ *                          `serviceDate`) as dd/mm/yyyy — carries no timezone
+ *   formatCivilDayLabel    the same calendar day as a `Mon 21 Dec` day label —
+ *                          carries no timezone (the offers day-label format)
  *   formatWallTime*        a local clock reading (`timeSlotStart`) — no timezone
  *   formatInstantDate      the day an instant falls on (`effectiveAt`) —
  *                          resolved in the platform timezone
@@ -20,6 +22,7 @@
  */
 export {
   formatCivilDate,
+  formatCivilDayLabel,
   formatWallTime,
   formatWallTimeRange,
   formatWallTimeWindow,
