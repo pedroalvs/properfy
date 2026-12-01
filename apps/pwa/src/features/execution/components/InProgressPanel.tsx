@@ -61,7 +61,7 @@ export function InProgressPanel({ startedAt, onFinish, onCantComplete }: InProgr
         </Card>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          Finishing captures your location and time. There is no checklist or photo step.
+          Checking out captures your location and time. There is no checklist or photo step.
         </p>
       </div>
 
@@ -72,7 +72,7 @@ export function InProgressPanel({ startedAt, onFinish, onCantComplete }: InProgr
           onClick={onFinish}
           data-testid="proceed-to-finish-button"
         >
-          Check out &amp; finish
+          Check out
         </Button>
         {onCantComplete && (
           <button
