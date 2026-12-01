@@ -270,7 +270,7 @@ export function SchedulePage() {
             )}
             {!history.isLoading && !history.isError && (
               <>
-                <ScheduleHistoryList items={history.items} />
+                <ScheduleHistoryList items={history.items} lastUpdatedAt={history.dataUpdatedAt} />
                 <div ref={historySentinelRef} aria-hidden="true" />
                 {isFetchingNextPage && (
                   <div className="px-page-x pt-2">
