@@ -108,7 +108,7 @@ describe('ProfilePage (tiles)', () => {
   it('falls back to a neutral Challenges label when there is no open bonus', () => {
     mockUseInspectorProgram.mockReturnValue({ data: undefined });
     renderWithProviders(<ProfilePage />);
-    expect(screen.getByRole('link', { name: 'Challenges, See your goals and ranking' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Challenges, Goals and ranking' })).toBeInTheDocument();
   });
 
   it('exposes the documents status in the tile accessible name', () => {

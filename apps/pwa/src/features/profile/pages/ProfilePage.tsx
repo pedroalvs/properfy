@@ -25,7 +25,7 @@ export function ProfilePage() {
   // Open bonus total across the inspector's current-period goals; falls back to a
   // neutral prompt while loading / on error (the tile never blocks the hub).
   const openCash = program?.summary.openCashTotal ?? 0;
-  const challengesValue = openCash > 0 ? `Up to ${formatBonus(openCash)} in bonuses` : 'See your goals and ranking';
+  const challengesValue = openCash > 0 ? `Up to ${formatBonus(openCash)} in bonuses` : 'Goals and ranking';
 
   // useInspectorMe resolves to the `{ data: InspectorMe }` envelope.
   const inspector = inspectorMe?.data;
