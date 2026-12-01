@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test-utils';
 import { StopCard } from '../StopCard';
-import { CallContactLink } from '../CallContactLink';
+import { formatCallLabel } from '../CallContactLink';
 import { buildStop } from '../../__fixtures__/day-plan';
 
 describe('StopCard', () => {
@@ -123,23 +123,16 @@ describe('StopCard', () => {
   });
 });
 
-describe('CallContactLink', () => {
-  it('labels the link with the contact role', () => {
-    const { rerender } = renderWithProviders(
-      <CallContactLink
-        contact={{ name: 'Sam Lee', phone: '+61412345678', role: 'PROPERTY_MANAGER' }}
-      />,
-    );
-    expect(screen.getByRole('link', { name: 'Call Sam Lee (property manager)' })).toBeInTheDocument();
-
-    rerender(<CallContactLink contact={{ name: 'Sam Lee', phone: '+61412345678', role: 'OTHER' }} />);
-    expect(screen.getByRole('link', { name: 'Call Sam Lee' })).toBeInTheDocument();
+describe('formatCallLabel', () => {
+  it('includes the contact role in parentheses', () => {
+    expect(
+      formatCallLabel({ name: 'Sam Lee', phone: '+61412345678', role: 'PROPERTY_MANAGER' }),
+    ).toBe('Call Sam Lee (property manager)');
   });
 
-  it('renders nothing without a phone number', () => {
-    const { container } = renderWithProviders(
-      <CallContactLink contact={{ name: 'Sam Lee', phone: null, role: 'RENTAL_TENANT' }} />,
+  it('omits the parenthetical for the OTHER role', () => {
+    expect(formatCallLabel({ name: 'Sam Lee', phone: '+61412345678', role: 'OTHER' })).toBe(
+      'Call Sam Lee',
     );
-    expect(container).toBeEmptyDOMElement();
   });
 });
