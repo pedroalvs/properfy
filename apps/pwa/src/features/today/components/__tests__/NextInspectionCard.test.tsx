@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test-utils';
 import { NextInspectionCard } from '../NextInspectionCard';
 import { buildStop, STOP_IDS } from '@/features/day-plan/__fixtures__/day-plan';
@@ -78,5 +78,21 @@ describe('NextInspectionCard — advancing to the next stop in place', () => {
     const primary = await screen.findByTestId('card-primary-action');
     expect(primary).toHaveTextContent('Check in');
     expect(primary).toBeEnabled();
+  });
+
+  it('offers "Call tenant" inside the More-actions menu, not as a standalone card row', async () => {
+    const stop = buildStop({ appointmentId: STOP_IDS.A, sequence: 1, appointmentCode: 'INS-0042' });
+    mockGet.mockResolvedValue(undefined);
+
+    renderWithProviders(<NextInspectionCard stop={stop} planDate={PLAN_DATE} isToday />);
+
+    // Nothing offers the call before the menu opens.
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith(STOP_IDS.A));
+    expect(screen.queryByRole('link', { name: /^Call / })).toBeNull();
+
+    fireEvent.click(await screen.findByTestId('card-more-actions'));
+
+    const call = await screen.findByRole('menuitem', { name: 'Call Sam Lee (tenant)' });
+    expect(call).toHaveAttribute('href', 'tel:+61412345678');
   });
 });

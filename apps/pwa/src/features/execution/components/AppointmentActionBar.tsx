@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { MoreVertical } from 'lucide-react';
+import { MoreVertical, Phone } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { Button } from '@/components/ui/Button';
 import { apiGet } from '@/hooks/useApiQuery';
@@ -15,6 +15,7 @@ import { SyncConfirmModal } from '@/features/execution/components/SyncConfirmMod
 import { PastTimeConfirmModal } from '@/features/execution/components/PastTimeConfirmModal';
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
+import { formatCallLabel, type CallContact } from '@/features/day-plan/components/CallContactLink';
 import type { InspectorAppointmentDetailResponse } from '@/features/schedule/types';
 
 const LOCATION_DENIED_MESSAGE =
@@ -74,6 +75,13 @@ interface AppointmentActionBarProps {
   target: ExecutionActionTarget;
   /** Whether the target is dated today (gate for Check in / Running late). */
   isToday: boolean;
+  /**
+   * Optional primary contact. When it has a phone, a "Call …" item is shown in
+   * the More-actions menu so the Next-inspection card stays lean (the call used
+   * to be a standalone card row). Kept out of `ExecutionActionTarget`, which is
+   * deliberately minimal and execution-only.
+   */
+  callContact?: CallContact | null;
 }
 
 /**
@@ -82,7 +90,7 @@ interface AppointmentActionBarProps {
  * Next-inspection card reuses the exact F03-3 behaviour. Renders no wrapper
  * `<article>`/`<button>`; the host provides the row container.
  */
-export function AppointmentActionBar({ target, isToday }: AppointmentActionBarProps) {
+export function AppointmentActionBar({ target, isToday, callContact }: AppointmentActionBarProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const timeZone = useEffectiveTimezone();
@@ -252,6 +260,18 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
             // in the bottom action row, so a downward menu bled past the edge.
             className="absolute bottom-full right-0 z-50 mb-1 w-56 overflow-hidden rounded-card border border-border bg-card shadow-lg"
           >
+            {callContact?.phone && (
+              <a
+                role="menuitem"
+                href={`tel:${callContact.phone}`}
+                aria-label={formatCallLabel(callContact)}
+                className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-foreground hover:bg-muted"
+                onClick={() => setMenuOpen(false)}
+              >
+                <Phone className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {formatCallLabel(callContact)}
+              </a>
+            )}
             {showRunningLate && (
               <button
                 type="button"

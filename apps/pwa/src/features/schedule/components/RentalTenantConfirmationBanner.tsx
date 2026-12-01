@@ -21,7 +21,7 @@ const bannerConfig: Record<
   },
   [RentalTenantConfirmationStatus.PENDING]: {
     icon: Clock,
-    label: 'Awaiting confirmation',
+    label: 'Awaiting tenant',
     sublabel: 'Tenant has not yet responded to the confirmation request.',
     bg: 'bg-warning/8',
     border: 'border-warning/20',
@@ -37,11 +37,14 @@ const bannerConfig: Record<
   },
   [RentalTenantConfirmationStatus.NO_RESPONSE]: {
     icon: HelpCircle,
+    // Strong (destructive) rather than muted gray (#10): silence past the
+    // deadline is a real risk the inspector must notice. Distinct from
+    // UNAVAILABLE by icon + label, so the two negatives are not conflated.
     label: 'No response',
     sublabel: 'Tenant did not respond. Check with your coordinator before attending.',
-    bg: 'bg-muted',
-    border: 'border-border',
-    text: 'text-muted-foreground',
+    bg: 'bg-destructive/8',
+    border: 'border-destructive/20',
+    text: 'text-destructive',
   },
 };
 

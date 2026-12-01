@@ -125,12 +125,12 @@ export const AppointmentCard = memo(function AppointmentCard({ appointment, toda
             {appointment.appointmentCode}
           </span>
           {/*
-            Shrinks and ellipsizes before anything else. The row carries a code
-            chip and a flow chip, both shrink-0, so without this a long service
-            type pushes the chip past the card's overflow-hidden edge and it is
-            silently clipped on a narrow phone.
+            Wraps to at most two lines (#18) instead of ellipsizing, so a long
+            service type stays readable. The row carries a code chip and a flow
+            chip, both shrink-0; min-w-0 lets the title shrink/wrap first so the
+            chips are never pushed past the card's overflow-hidden edge.
           */}
-          <span id={titleId} className="min-w-0 flex-1 truncate text-sm font-bold text-foreground">
+          <span id={titleId} className="min-w-0 flex-1 line-clamp-2 text-sm font-bold text-foreground">
             {appointment.serviceTypeName}
           </span>
           <span
