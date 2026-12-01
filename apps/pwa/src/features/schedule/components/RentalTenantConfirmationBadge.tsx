@@ -8,11 +8,16 @@ interface RentalTenantConfirmationBadgeProps {
   status: RentalTenantConfirmationStatus;
 }
 
+// Both negative outcomes use the strong red pill so neither is easy to miss
+// (NO_RESPONSE was previously a weak gray, #10). They stay distinct through the
+// icon + label below (HelpCircle "No response" = silence vs XCircle
+// "Unavailable" = tenant declined), so the four real backend states are never
+// collapsed into three.
 const tones: Record<RentalTenantConfirmationStatus, NonNullable<BadgeProps['tone']>> = {
   CONFIRMED: 'green',
   PENDING: 'amber',
   UNAVAILABLE: 'red',
-  NO_RESPONSE: 'gray',
+  NO_RESPONSE: 'red',
 };
 
 const icons: Record<RentalTenantConfirmationStatus, ComponentType<LucideProps>> = {
