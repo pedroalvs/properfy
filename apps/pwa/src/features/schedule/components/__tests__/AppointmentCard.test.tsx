@@ -292,9 +292,9 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
     scheduledDate: TODAY,
   };
 
-  it('shows the Pending confirmation badge and the urgent "Unconfirmed" flag on the inspection day (T-0)', () => {
+  it('shows the Awaiting-tenant confirmation badge and the urgent "Unconfirmed" flag on the inspection day (T-0)', () => {
     renderWithProviders(<AppointmentCard appointment={unconfirmedToday} today={TODAY} />);
-    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Pending');
+    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Awaiting tenant');
     expect(screen.getByTestId('t1-warning')).toBeInTheDocument();
   });
 
@@ -302,7 +302,7 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
     renderWithProviders(
       <AppointmentCard appointment={{ ...unconfirmedToday, scheduledDate: TOMORROW }} today={TODAY} />,
     );
-    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Pending');
+    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Awaiting tenant');
     expect(screen.getByTestId('t1-warning')).toBeInTheDocument();
   });
 

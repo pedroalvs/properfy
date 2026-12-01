@@ -40,10 +40,10 @@ export const APPOINTMENT_STATUS_MAP: Record<AppointmentStatus, { label: string }
  * `RentalTenantConfirmationBadge`; this map is its label source.
  */
 export const RENTAL_TENANT_CONFIRMATION_STATUS_MAP: Record<RentalTenantConfirmationStatus, { label: string }> = {
-  [RentalTenantConfirmationStatus.PENDING]: { label: 'Pending' },
-  [RentalTenantConfirmationStatus.CONFIRMED]: { label: 'Confirmed' },
+  [RentalTenantConfirmationStatus.PENDING]: { label: 'Awaiting tenant' },
+  [RentalTenantConfirmationStatus.CONFIRMED]: { label: 'Tenant confirmed' },
   [RentalTenantConfirmationStatus.UNAVAILABLE]: { label: 'Unavailable' },
-  [RentalTenantConfirmationStatus.NO_RESPONSE]: { label: 'No Response' },
+  [RentalTenantConfirmationStatus.NO_RESPONSE]: { label: 'No response' },
 };
 
 /** Service flow type → validated pill tone + label (consumed by the flow chip). */
