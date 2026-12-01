@@ -5,7 +5,7 @@ import { CallContactLink } from '../CallContactLink';
 import { buildStop } from '../../__fixtures__/day-plan';
 
 describe('StopCard', () => {
-  it('next variant shows the label, ETA, address, meta, call and Navigate', () => {
+  it('next variant shows the label, ETA, address, meta and Navigate', () => {
     renderWithProviders(
       <StopCard
         variant="next"
@@ -20,13 +20,26 @@ describe('StopCard', () => {
     expect(screen.getByText('ETA 8:00 am')).toBeInTheDocument();
     expect(screen.getByText('12 King St, Surry Hills NSW 2010')).toBeInTheDocument();
     expect(screen.getByText('Window 8:00 am – 5:00 pm · 10 min · 4.7 km')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Call Sam Lee (tenant)' })).toHaveAttribute(
-      'href',
-      'tel:+61412345678',
-    );
     expect(
       screen.getByRole('link', { name: /Navigate to 12 King St, Surry Hills NSW 2010 \(opens maps\)/ }),
     ).toBeInTheDocument();
+  });
+
+  it('next variant no longer renders Call inline (it lives in the action-bar menu now)', () => {
+    renderWithProviders(<StopCard variant="next" stop={buildStop()} />);
+    expect(screen.queryByRole('link', { name: /^Call / })).toBeNull();
+  });
+
+  it('row variant lets the address wrap to two lines instead of truncating', () => {
+    renderWithProviders(
+      <StopCard
+        variant="row"
+        stop={buildStop({ propertyAddress: '2/246 Willoughby Rd, Naremburn NSW 2065' })}
+      />,
+    );
+    const address = screen.getByText('2/246 Willoughby Rd, Naremburn NSW 2065');
+    expect(address).toHaveClass('line-clamp-2');
+    expect(address).not.toHaveClass('truncate');
   });
 
   it('next variant renders the IN PROGRESS label and chips', () => {

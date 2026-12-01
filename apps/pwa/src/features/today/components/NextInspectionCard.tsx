@@ -20,7 +20,11 @@ export function NextInspectionCard({ stop, planDate, isToday }: NextInspectionCa
         stop={stop}
         actions={
           <div data-tour="today-next-actions">
-            <AppointmentActionBar target={stopToActionTarget(stop, planDate)} isToday={isToday} />
+            <AppointmentActionBar
+              target={stopToActionTarget(stop, planDate)}
+              isToday={isToday}
+              callContact={stop.primaryContact}
+            />
           </div>
         }
       />

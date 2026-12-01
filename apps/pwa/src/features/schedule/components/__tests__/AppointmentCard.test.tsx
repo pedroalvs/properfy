@@ -126,6 +126,18 @@ describe('AppointmentCard — content and structure', () => {
     expect(screen.getByTestId('confirmation-badge')).toBeInTheDocument();
   });
 
+  it('lets the service type wrap to two lines instead of truncating (#18)', () => {
+    renderWithProviders(
+      <AppointmentCard
+        appointment={{ ...baseAppointment, serviceTypeName: 'Routine Inspection and Condition Report' }}
+        today={TODAY}
+      />,
+    );
+    const title = screen.getByText('Routine Inspection and Condition Report');
+    expect(title).toHaveClass('line-clamp-2');
+    expect(title).not.toHaveClass('truncate');
+  });
+
   it('navigates to the detail when the card body is tapped, but not when an action is tapped', async () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);

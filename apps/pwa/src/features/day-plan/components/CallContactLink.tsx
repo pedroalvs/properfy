@@ -2,8 +2,8 @@ import { Phone } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import type { DayPlanStop } from '@properfy/shared';
 
-type PrimaryContact = NonNullable<DayPlanStop['primaryContact']>;
-type ContactRole = PrimaryContact['role'];
+export type CallContact = NonNullable<DayPlanStop['primaryContact']>;
+type ContactRole = CallContact['role'];
 
 /** Human label for a contact role (L-F04-08). `OTHER` has no parenthetical. */
 const ROLE_LABELS: Record<ContactRole, string | null> = {
@@ -15,8 +15,17 @@ const ROLE_LABELS: Record<ContactRole, string | null> = {
   OTHER: null,
 };
 
+/**
+ * "Call {name} ({role})" (no parenthetical for `OTHER`). Shared so the day-plan
+ * card and the execution action-bar menu label the call the same way.
+ */
+export function formatCallLabel(contact: CallContact): string {
+  const label = ROLE_LABELS[contact.role];
+  return label ? `Call ${contact.name} (${label})` : `Call ${contact.name}`;
+}
+
 interface CallContactLinkProps {
-  contact: PrimaryContact | null;
+  contact: CallContact | null;
   className?: string;
 }
 
@@ -28,8 +37,7 @@ interface CallContactLinkProps {
 export function CallContactLink({ contact, className }: CallContactLinkProps) {
   if (!contact || !contact.phone) return null;
 
-  const label = ROLE_LABELS[contact.role];
-  const text = label ? `Call ${contact.name} (${label})` : `Call ${contact.name}`;
+  const text = formatCallLabel(contact);
 
   return (
     <a
