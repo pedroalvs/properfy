@@ -69,7 +69,7 @@ export function PreStartPanel({ propertyAddress, propertyLatitude, propertyLongi
       </label>
 
       <p className="text-xs text-muted-foreground">
-        We capture your location to confirm you&apos;re on site. This starts the inspection — no
+        We capture your location to confirm you&apos;re on site. This checks you in — no
         checklist or photos are required.
       </p>
 
@@ -82,8 +82,8 @@ export function PreStartPanel({ propertyAddress, propertyLatitude, propertyLongi
           data-testid="location-required-note"
         >
           {awaitingLocation
-            ? 'Getting your location… Start becomes available once your location is captured.'
-            : 'Enable location access to start the inspection. Confirming the address does not start it on its own.'}
+            ? 'Getting your location… Check-in becomes available once your location is captured.'
+            : 'Enable location access to check in. Confirming the address does not check you in on its own.'}
         </p>
       )}
 
@@ -96,7 +96,7 @@ export function PreStartPanel({ propertyAddress, propertyLatitude, propertyLongi
         data-testid="start-button"
       >
         <Play className="h-5 w-5" aria-hidden="true" />
-        Start inspection
+        Confirm check-in
       </Button>
     </div>
   );

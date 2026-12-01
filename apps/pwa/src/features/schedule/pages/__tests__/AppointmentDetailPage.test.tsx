@@ -70,7 +70,7 @@ vi.mock('../../components/KeyDetailsSection', () => ({
 
 vi.mock('../../components/StartInspectionButton', () => ({
   StartInspectionButton: ({ resume }: { resume?: boolean }) => (
-    <div data-testid="start-inspection-cta">{resume ? 'Resume Inspection' : 'Start Inspection'}</div>
+    <div data-testid="start-inspection-cta">{resume ? 'Resume Inspection' : 'Check in'}</div>
   ),
 }));
 
@@ -154,7 +154,7 @@ describe('AppointmentDetailPage', () => {
 
   it('shows start CTA for scheduled appointments with no local progress', () => {
     renderPage();
-    expect(screen.getByTestId('start-inspection-cta')).toHaveTextContent('Start Inspection');
+    expect(screen.getByTestId('start-inspection-cta')).toHaveTextContent('Check in');
   });
 
   it('pins the CTA to the bottom of the detail pane on tablet', () => {

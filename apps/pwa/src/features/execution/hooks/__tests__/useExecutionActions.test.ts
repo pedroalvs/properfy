@@ -24,6 +24,22 @@ vi.mock('../useFinishInspection', () => ({
   useFinishInspection: () => ({ mutateAsync: mockFinishMutateAsync, isPending: false }),
 }));
 
+const mockShowSuccess = vi.fn();
+const mockShowInfo = vi.fn();
+vi.mock('@/hooks/useSnackbar', () => ({
+  useSnackbar: () => ({
+    showSuccess: mockShowSuccess,
+    showInfo: mockShowInfo,
+    showError: vi.fn(),
+    showWarning: vi.fn(),
+  }),
+}));
+vi.mock('@/hooks/useEffectiveTimezone', () => ({
+  useEffectiveTimezone: () => 'Australia/Sydney',
+}));
+
+const mockVibrate = vi.fn();
+
 const location: CapturedLocation = {
   latitude: -33.8688,
   longitude: 151.2093,
@@ -50,7 +66,15 @@ describe('useExecutionActions', () => {
     mockFinishMutateAsync.mockReset();
     mockUpdateState.mockReset();
     mockClearState.mockReset();
+    mockShowSuccess.mockReset();
+    mockShowInfo.mockReset();
+    mockVibrate.mockReset();
+    (navigator as unknown as { vibrate: unknown }).vibrate = mockVibrate;
     mockState = baseState('PRE_START');
+  });
+
+  afterEach(() => {
+    delete (navigator as unknown as { vibrate?: unknown }).vibrate;
   });
 
   it('checkIn starts the inspection, writes IN_PROGRESS and returns the server response', async () => {
@@ -72,6 +96,8 @@ describe('useExecutionActions', () => {
       startedAt: location.capturedAt,
     });
     expect(response).toMatchObject({ outOfRadius: true, geolocationDistanceMeters: 640 });
+    // Haptic confirmation on a successful check-in (#34); the toast stays with the caller.
+    expect(mockVibrate).toHaveBeenCalledTimes(1);
   });
 
   it('does not write local state when check-in is rejected (422 geofence) and rethrows', async () => {
@@ -131,6 +157,12 @@ describe('useExecutionActions', () => {
     await waitFor(() =>
       expect(mockUpdateState).toHaveBeenCalledWith({ phase: 'DONE', pendingSync: true, errorMessage: null }),
     );
+    // Offline/queued check-out: promise a later sync, never claim a server time.
+    await waitFor(() =>
+      expect(mockShowInfo).toHaveBeenCalledWith("You're offline. Check-out saved and will sync automatically."),
+    );
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(mockVibrate).toHaveBeenCalled();
   });
 
   it('requestCheckOut with no link and within the window finishes directly', async () => {
@@ -148,6 +180,10 @@ describe('useExecutionActions', () => {
     await waitFor(() =>
       expect(mockUpdateState).toHaveBeenCalledWith({ phase: 'DONE', pendingSync: false, errorMessage: null }),
     );
+    // Online check-out: confirm the time + haptic; never the offline message.
+    await waitFor(() => expect(mockShowSuccess).toHaveBeenCalledWith('Checked out at 09:41'));
+    expect(mockShowInfo).not.toHaveBeenCalled();
+    expect(mockVibrate).toHaveBeenCalled();
   });
 
   it('moves to ERROR with the message when finish fails', async () => {

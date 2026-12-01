@@ -14,11 +14,6 @@ vi.mock('@/hooks/useAuth', () => ({
 const onlineRef = { value: true };
 vi.mock('@/hooks/useIsOnline', () => ({ useIsOnline: () => onlineRef.value }));
 
-const unreadRef = { value: 0 };
-vi.mock('@/features/announcements/hooks/useUnreadNoticeCount', () => ({
-  useUnreadNoticeCount: () => ({ count: unreadRef.value }),
-}));
-
 vi.mock('@/features/execution/lib/geolocation', () => ({
   captureRequiredLocation: vi.fn().mockResolvedValue({ latitude: -33.88, longitude: 151.21, accuracy: 10 }),
 }));
@@ -61,7 +56,6 @@ beforeEach(() => {
   mockGet.mockReset();
   checkIn.mockClear();
   onlineRef.value = true;
-  unreadRef.value = 0;
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -153,16 +147,23 @@ describe('TodayPage', () => {
     expect(screen.queryByText(/finish ~/)).toBeNull();
   });
 
-  it('shows the unread announcements card only when there are unread notices', async () => {
-    unreadRef.value = 2;
+  it('never renders the removed unread-announcements card (announcements live in More)', async () => {
     setPlans({ [TODAY]: { status: 200, plan: buildDayPlan() }, [TOMORROW]: { status: 404, code: 'DAY_PLAN_NOT_PUBLISHED' } });
     renderWithProviders(<TodayPage />);
-    const card = await screen.findByTestId('unread-notices-card');
-    expect(card).toHaveTextContent('2 unread announcements');
-    expect(card).toHaveAttribute('href', '/profile/announcements');
+    await screen.findByText('NEXT INSPECTION');
+    expect(screen.queryByTestId('unread-notices-card')).toBeNull();
   });
 
-  it('tomorrow not published: fixed ready-at-7:30pm copy', async () => {
+  it('tomorrow not published before ~5pm: the teaser is hidden (clock is 07:00 Sydney)', async () => {
+    setPlans({ [TODAY]: { status: 200, plan: buildDayPlan() }, [TOMORROW]: { status: 404, code: 'DAY_PLAN_NOT_PUBLISHED' } });
+    renderWithProviders(<TodayPage />);
+    await screen.findByText('NEXT INSPECTION');
+    expect(screen.queryByText("Tomorrow's route will be ready at 7:30 pm")).toBeNull();
+    expect(screen.queryByTestId('tomorrow-card')).toBeNull();
+  });
+
+  it('tomorrow not published from ~5pm: fixed ready-at-7:30pm copy', async () => {
+    vi.setSystemTime(new Date('2026-11-05T07:00:00.000Z')); // 18:00 Sydney on 2026-11-05
     setPlans({ [TODAY]: { status: 200, plan: buildDayPlan() }, [TOMORROW]: { status: 404, code: 'DAY_PLAN_NOT_PUBLISHED' } });
     renderWithProviders(<TodayPage />);
     expect(await screen.findByText("Tomorrow's route will be ready at 7:30 pm")).toBeInTheDocument();

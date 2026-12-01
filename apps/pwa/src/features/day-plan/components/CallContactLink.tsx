@@ -1,9 +1,7 @@
-import { Phone } from 'lucide-react';
-import { cn } from '@properfy/frontend-standards';
 import type { DayPlanStop } from '@properfy/shared';
 
-type PrimaryContact = NonNullable<DayPlanStop['primaryContact']>;
-type ContactRole = PrimaryContact['role'];
+export type CallContact = NonNullable<DayPlanStop['primaryContact']>;
+type ContactRole = CallContact['role'];
 
 /** Human label for a contact role (L-F04-08). `OTHER` has no parenthetical. */
 const ROLE_LABELS: Record<ContactRole, string | null> = {
@@ -15,33 +13,13 @@ const ROLE_LABELS: Record<ContactRole, string | null> = {
   OTHER: null,
 };
 
-interface CallContactLinkProps {
-  contact: PrimaryContact | null;
-  className?: string;
-}
-
 /**
- * `tel:` link to the stop's primary contact, labelled "Call {name} ({role})"
- * (no parenthetical for `OTHER`). Renders nothing without a phone number; the
- * server chooses the contact, the PWA never reorders them.
+ * "Call {name} ({role})" (no parenthetical for `OTHER`). Shared so the day-plan
+ * card and the execution action-bar menu label the call the same way. The call
+ * action itself lives in the action-bar ⋮ menu (`AppointmentActionBar`); this
+ * module keeps only the shared label helper and the `CallContact` type.
  */
-export function CallContactLink({ contact, className }: CallContactLinkProps) {
-  if (!contact || !contact.phone) return null;
-
+export function formatCallLabel(contact: CallContact): string {
   const label = ROLE_LABELS[contact.role];
-  const text = label ? `Call ${contact.name} (${label})` : `Call ${contact.name}`;
-
-  return (
-    <a
-      href={`tel:${contact.phone}`}
-      aria-label={text}
-      className={cn(
-        'inline-flex min-h-touch items-center gap-2 text-sm font-semibold text-primary',
-        className,
-      )}
-    >
-      <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{text}</span>
-    </a>
-  );
+  return label ? `Call ${contact.name} (${label})` : `Call ${contact.name}`;
 }

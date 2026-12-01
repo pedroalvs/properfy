@@ -11,7 +11,7 @@ describe('RentalTenantConfirmationBanner', () => {
 
   it('renders pending status', () => {
     render(<RentalTenantConfirmationBanner status={RentalTenantConfirmationStatus.PENDING} />);
-    expect(screen.getByText('Awaiting confirmation')).toBeInTheDocument();
+    expect(screen.getByText('Awaiting tenant')).toBeInTheDocument();
   });
 
   it('renders unavailable status', () => {
@@ -39,5 +39,12 @@ describe('RentalTenantConfirmationBanner', () => {
     render(<RentalTenantConfirmationBanner status={RentalTenantConfirmationStatus.UNAVAILABLE} />);
     const banner = screen.getByTestId('tenant-confirmation-banner');
     expect(banner.className).toContain('bg-destructive/8');
+  });
+
+  it('applies strong (not muted) styling for no response (#10)', () => {
+    render(<RentalTenantConfirmationBanner status={RentalTenantConfirmationStatus.NO_RESPONSE} />);
+    const banner = screen.getByTestId('tenant-confirmation-banner');
+    expect(banner.className).toContain('bg-destructive/8');
+    expect(banner.className).not.toContain('bg-muted');
   });
 });
