@@ -129,12 +129,24 @@ describe('TopBar', () => {
     expect(screen.queryByTestId('queue-badge')).not.toBeInTheDocument();
   });
 
-  it('shows queue badge with count when there are queued actions', () => {
+  it('shows "Syncing…" when queued actions are flushing online (#31)', () => {
     mockQueuedCount = 3;
+    mockIsOnline = true;
+    renderWithProviders(<TopBar title="Schedule" />);
+    const badge = screen.getByTestId('queue-badge');
+    expect(badge).toBeInTheDocument();
+    expect(badge).toHaveTextContent('Syncing');
+    expect(badge).not.toHaveTextContent('pending');
+  });
+
+  it('shows the pending count when queued actions are waiting offline (#31)', () => {
+    mockQueuedCount = 3;
+    mockIsOnline = false;
     renderWithProviders(<TopBar title="Schedule" />);
     const badge = screen.getByTestId('queue-badge');
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveTextContent('3 pending');
+    expect(badge).not.toHaveTextContent('Syncing');
   });
 
   it('does not pin itself by default (v3: the title scrolls away with the content)', () => {

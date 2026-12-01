@@ -29,10 +29,10 @@ function getGateState(scheduledDate: string, timeZone: string): { enabled: boole
   const date = scheduledDate.slice(0, 10);
 
   if (date > today) {
-    return { enabled: false, label: 'Start Inspection', sublabel: 'Available on inspection day' };
+    return { enabled: false, label: 'Check in', sublabel: 'Available on inspection day' };
   }
 
-  return { enabled: true, label: 'Start Inspection' };
+  return { enabled: true, label: 'Check in' };
 }
 
 export function StartInspectionButton({

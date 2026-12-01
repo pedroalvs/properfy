@@ -87,12 +87,16 @@ export function TopBar({
       <div className="flex items-center gap-2">
         <PushStatusIndicator />
         {queuedCount > 0 && (
+          // While online the queue flushes automatically (App.tsx on reconnect /
+          // foreground), so show "Syncing…" with a spinning icon; offline the
+          // actions are just waiting, so show the pending count (#31). Derived
+          // purely from existing state — no service-worker/queue change.
           <div
             className="flex items-center gap-1 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-1 text-[11px] font-semibold text-warning"
             data-testid="queue-badge"
           >
-            <RefreshCw size={12} aria-hidden="true" />
-            <span>{queuedCount} pending</span>
+            <RefreshCw size={12} className={cn(isOnline && 'animate-spin')} aria-hidden="true" />
+            <span>{isOnline ? 'Syncing…' : `${queuedCount} pending`}</span>
           </div>
         )}
         {/* v3 has no persistent Online pill — signal only when offline. The global

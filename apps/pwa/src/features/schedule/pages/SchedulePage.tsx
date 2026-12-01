@@ -6,7 +6,7 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { PullToRefresh } from '@/components/ui/PullToRefresh';
 import { DaySelectorStrip } from '../components/DaySelectorStrip';
 import { AppointmentDayList } from '../components/AppointmentDayList';
-import { AppointmentCard } from '../components/AppointmentCard';
+import { OverdueJobsAccordion } from '../components/OverdueJobsAccordion';
 import { ScheduleOfflineBanner } from '../components/ScheduleOfflineBanner';
 import { FailedSyncBanner } from '@/features/execution/components/FailedSyncBanner';
 import { ScheduleTabs } from '../components/ScheduleTabs';
@@ -209,17 +209,7 @@ export function SchedulePage() {
 
               {!isLoading && !isError && stuckAppointments.length > 0 && (
                 <div className="mb-4 px-page-x">
-                  <div className="rounded-card border border-pill-amber-foreground/20 bg-pill-amber/40 p-4">
-                    <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-pill-amber-foreground">
-                      <AlertCircle className="h-4 w-4 shrink-0" />
-                      {stuckAppointments.length} incomplete {stuckAppointments.length === 1 ? 'job' : 'jobs'} from previous days
-                    </p>
-                    <div className="flex flex-col gap-2">
-                      {stuckAppointments.map((apt) => (
-                        <AppointmentCard key={apt.id} appointment={apt} today={today} />
-                      ))}
-                    </div>
-                  </div>
+                  <OverdueJobsAccordion appointments={stuckAppointments} today={today} />
                 </div>
               )}
 
@@ -280,7 +270,7 @@ export function SchedulePage() {
             )}
             {!history.isLoading && !history.isError && (
               <>
-                <ScheduleHistoryList items={history.items} />
+                <ScheduleHistoryList items={history.items} lastUpdatedAt={history.dataUpdatedAt} />
                 <div ref={historySentinelRef} aria-hidden="true" />
                 {isFetchingNextPage && (
                   <div className="px-page-x pt-2">
