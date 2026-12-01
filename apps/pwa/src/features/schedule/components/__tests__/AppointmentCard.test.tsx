@@ -315,4 +315,29 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
     );
     expect(screen.queryByTestId('t1-warning')).not.toBeInTheDocument();
   });
+
+  it('renders both negative outcomes on the strong red pill, kept distinct by label (#10)', () => {
+    // NO_RESPONSE was previously a weak gray; the #10 fix promotes it to the
+    // strong red pill. UNAVAILABLE is red too — they stay distinguishable by
+    // label (and icon), not by a separate colour token.
+    const { rerender } = renderWithProviders(
+      <AppointmentCard
+        appointment={{ ...baseAppointment, rentalTenantConfirmation: RentalTenantConfirmationStatus.NO_RESPONSE }}
+        today={TODAY}
+      />,
+    );
+    const noResponse = screen.getByTestId('confirmation-badge');
+    expect(noResponse).toHaveClass('bg-pill-red');
+    expect(noResponse).toHaveTextContent('No response');
+
+    rerender(
+      <AppointmentCard
+        appointment={{ ...baseAppointment, rentalTenantConfirmation: RentalTenantConfirmationStatus.UNAVAILABLE }}
+        today={TODAY}
+      />,
+    );
+    const unavailable = screen.getByTestId('confirmation-badge');
+    expect(unavailable).toHaveClass('bg-pill-red');
+    expect(unavailable).toHaveTextContent('Unavailable');
+  });
 });
