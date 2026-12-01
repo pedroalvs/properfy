@@ -1,11 +1,27 @@
 import { useCallback, useRef, useState } from 'react';
 import type { StartInspectionResponse } from '@properfy/shared';
+import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
+import { useSnackbar } from '@/hooks/useSnackbar';
+import { vibrateTap } from '@/lib/haptics';
 import { useLocalExecutionState } from './useLocalExecutionState';
 import { useStartInspection } from './useStartInspection';
 import { useFinishInspection } from './useFinishInspection';
 import type { CapturedLocation } from '../types';
 
 export type FinishConfirmStep = 'SYNC' | 'PAST_TIME' | null;
+
+const OFFLINE_CHECKOUT_MESSAGE =
+  "You're offline. Check-out saved and will sync automatically.";
+
+/** 24h HH:mm in the given timezone — matches the "Checked in at …" toast. */
+function formatCheckoutTime(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-AU', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone,
+  }).format(new Date(iso));
+}
 
 export interface CheckOutContext {
   /** The appointment has a linked inspection app the inspector must sync first. */
@@ -28,6 +44,8 @@ export function useExecutionActions(appointmentId: string) {
   const { state, updateState, clearState, isRestored } = useLocalExecutionState(appointmentId);
   const startMutation = useStartInspection();
   const finishMutation = useFinishInspection();
+  const timeZone = useEffectiveTimezone();
+  const { showSuccess, showInfo } = useSnackbar();
   const [confirmStep, setConfirmStep] = useState<FinishConfirmStep>(null);
   const pendingRef = useRef<{ location: CapturedLocation; isPastScheduledEnd: boolean } | null>(null);
 
@@ -38,6 +56,9 @@ export function useExecutionActions(appointmentId: string) {
     async (location: CapturedLocation): Promise<StartInspectionResponse> => {
       const result = await startMutation.mutateAsync({ appointmentId, location });
       updateState({ phase: 'IN_PROGRESS', startLocation: location, startedAt: location.capturedAt });
+      // Haptic confirmation (#34). The check-in *toast* stays with the caller
+      // (AppointmentActionBar) because it also decides the out-of-radius warning.
+      vibrateTap();
       return result.data;
     },
     [appointmentId, startMutation, updateState],
@@ -49,6 +70,14 @@ export function useExecutionActions(appointmentId: string) {
       try {
         const result = await finishMutation.mutateAsync({ appointmentId, location });
         updateState({ phase: 'DONE', pendingSync: result.queued, errorMessage: null });
+        // Honest feedback (#34): online confirms the time; offline/queued never
+        // claims a server time — it only promises a later sync.
+        vibrateTap();
+        if (result.queued) {
+          showInfo(OFFLINE_CHECKOUT_MESSAGE);
+        } else {
+          showSuccess(`Checked out at ${formatCheckoutTime(location.capturedAt, timeZone)}`);
+        }
       } catch (err) {
         updateState({
           phase: 'ERROR',
@@ -57,7 +86,7 @@ export function useExecutionActions(appointmentId: string) {
         });
       }
     },
-    [appointmentId, finishMutation, updateState],
+    [appointmentId, finishMutation, updateState, showSuccess, showInfo, timeZone],
   );
 
   // Request check-out. Moves IN_PROGRESS → FINISHING (the card comes straight
