@@ -106,7 +106,11 @@ export function BottomNavBar() {
               aria-current={item.active ? 'page' : undefined}
               aria-label={showBadge ? `${item.label}, ${unreadNotices} unread announcements` : undefined}
               className={cn(
-                'flex min-h-touch min-w-touch touch-manipulation flex-col items-center justify-center gap-0.5 px-2 text-[11px] font-semibold transition-colors',
+                // px-1 + 10px label so the longest tab ("Schedule") fits without
+                // clipping at 320px, instead of truncating to "Sch…" (#36). The
+                // label text itself is unchanged — it is also the frozen tour /
+                // test anchor key (nav-schedule).
+                'flex min-h-touch min-w-touch touch-manipulation flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors',
                 item.active ? 'text-primary' : 'text-faint',
               )}
               data-testid={`nav-${item.label.toLowerCase()}`}
@@ -123,7 +127,7 @@ export function BottomNavBar() {
                   </span>
                 )}
               </span>
-              <span className="w-full truncate text-center">{item.label}</span>
+              <span className="w-full truncate text-center tracking-tight">{item.label}</span>
             </Link>
           );
         })}
