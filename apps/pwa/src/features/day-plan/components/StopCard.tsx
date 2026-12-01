@@ -5,7 +5,6 @@ import { cn } from '@properfy/frontend-standards';
 import { formatWallTimeRange, formatInstantTime, type DayPlanStop } from '@properfy/shared';
 import { Badge } from '@/components/ui/Badge';
 import { formatDriveDuration, formatDistance } from '../lib/format-route';
-import { CallContactLink } from './CallContactLink';
 import { NavigateButton } from './NavigateButton';
 
 interface StopCardProps {
@@ -92,7 +91,7 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
             {number}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-foreground">{stop.propertyAddress}</p>
+            <p className="line-clamp-2 text-sm font-semibold text-foreground">{stop.propertyAddress}</p>
             <p className="truncate text-xs text-muted-foreground">
               {stop.suburb} · {formatWallTimeRange(stop.windowStart, stop.windowEnd)}
             </p>
@@ -147,12 +146,6 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
           </p>
         )}
       </Link>
-
-      {stop.primaryContact?.phone && (
-        <div className="px-4 pb-2">
-          <CallContactLink contact={stop.primaryContact} />
-        </div>
-      )}
 
       <div className="flex items-stretch gap-2 px-4 pb-3">
         <NavigateButton

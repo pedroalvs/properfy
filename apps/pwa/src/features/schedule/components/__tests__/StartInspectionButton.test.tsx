@@ -42,7 +42,7 @@ describe('StartInspectionButton', () => {
     renderWithProviders(<StartInspectionButton appointmentId="apt-1" scheduledDate="2026-03-25" />);
     const button = screen.getByTestId('start-inspection-button');
     expect(button).not.toBeDisabled();
-    expect(button).toHaveTextContent('Start Inspection');
+    expect(button).toHaveTextContent('Check in');
     expect(screen.queryByTestId('start-inspection-sublabel')).not.toBeInTheDocument();
   });
 
