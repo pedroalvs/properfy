@@ -8,6 +8,18 @@ import { parseScheduleDate } from '../lib/time-slot';
 
 interface ScheduleHistoryListProps {
   items: HistoryItem[];
+  /** When the history query last resolved (React Query `dataUpdatedAt`, ms). 0/undefined hides the line. */
+  lastUpdatedAt?: number;
+}
+
+/** Relative "when did this data last load" label (#31); mirrors the Offers feed. */
+function formatTimeAgo(timestamp: number): string {
+  const seconds = Math.round((Date.now() - timestamp) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours}h ago`;
 }
 
 function formatDateHeader(dateStr: string): string {
@@ -52,7 +64,7 @@ function toCardAppointment(item: HistoryItem): InspectorAppointment {
   };
 }
 
-export function ScheduleHistoryList({ items }: ScheduleHistoryListProps) {
+export function ScheduleHistoryList({ items, lastUpdatedAt }: ScheduleHistoryListProps) {
   const grouped = useMemo(() => {
     const map = new Map<string, HistoryItem[]>();
     for (const item of items) {
@@ -77,6 +89,11 @@ export function ScheduleHistoryList({ items }: ScheduleHistoryListProps) {
 
   return (
     <div>
+      {lastUpdatedAt ? (
+        <p className="px-page-x pt-1 text-xs text-muted-foreground" data-testid="history-last-updated">
+          Last updated {formatTimeAgo(lastUpdatedAt)}
+        </p>
+      ) : null}
       {grouped.map(([date, dateItems]) => (
         <div key={date}>
           <div

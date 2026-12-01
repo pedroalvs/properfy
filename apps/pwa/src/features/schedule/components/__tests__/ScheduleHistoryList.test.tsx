@@ -75,6 +75,16 @@ describe('ScheduleHistoryList', () => {
     expect(screen.getByText('No completed inspections')).toBeInTheDocument();
   });
 
+  it('shows a "Last updated" line when given a timestamp (#31)', () => {
+    render(<ScheduleHistoryList items={[items[0]!]} lastUpdatedAt={Date.now()} />);
+    expect(screen.getByTestId('history-last-updated')).toHaveTextContent(/Last updated/);
+  });
+
+  it('omits the "Last updated" line without a timestamp', () => {
+    render(<ScheduleHistoryList items={[items[0]!]} />);
+    expect(screen.queryByTestId('history-last-updated')).not.toBeInTheDocument();
+  });
+
   it('navigates to /schedule/:id when a card is clicked', () => {
     render(<ScheduleHistoryList items={[items[0]!]} />);
     fireEvent.click(screen.getByTestId(`appointment-card-${items[0]!.id}`));
