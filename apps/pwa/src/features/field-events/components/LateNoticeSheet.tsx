@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { MessageSquare } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import {
   LateNoticeReason,
   LATE_NOTICE_REASON_LABELS,
   LATE_NOTICE_MINUTES_OPTIONS,
+  type LateNoticeResponse,
 } from '@properfy/shared';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -12,9 +14,12 @@ import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { useSnackbar } from '@/hooks/useSnackbar';
 import { generateIdempotencyKey } from '@/lib/idempotency';
+import { buildSmsUrl } from '@/features/schedule/lib/sms-url';
+import { buildRunningLateSms } from '@/features/schedule/lib/sms-templates';
 import { useReportLateNotice } from '../hooks/useReportLateNotice';
 import { captureOptionalLocation } from '../lib/optional-location';
 import { fieldEventErrorMessage } from '../lib/field-event-error';
+import { isEtaWithinWindow } from '../lib/late-eta-window';
 
 const REASONS = Object.values(LateNoticeReason);
 
@@ -35,8 +40,19 @@ interface LateNoticeSheetProps {
   propertyAddress: string;
   /** Booked window start (wall-clock HH:mm) — the fallback reference. */
   timeSlotStart: string;
+  /** Booked window end (wall-clock HH:mm) — decides the inside/outside-window SMS copy. */
+  timeSlotEnd: string;
   /** Published-plan stop start (instant); when present it is the reference instead. */
   publishedServiceStartAt?: string | null;
+  /**
+   * Tenant phone to offer a pre-filled running-late SMS to AFTER reporting (C5 #12,
+   * the MANUAL channel). When absent, no SMS step is shown and the sheet closes as
+   * before. The SMS is a native `sms:` compose the inspector chooses to send — never
+   * an automated send, and never the F06 `TENANT_ETA_DELAY` automation.
+   */
+  tenantPhone?: string | null;
+  /** Inspector's first name, used to sign the SMS (presentational; falls back to a generic signature). */
+  inspectorFirstName?: string | null;
 }
 
 export function LateNoticeSheet({
@@ -46,7 +62,10 @@ export function LateNoticeSheet({
   appointmentCode,
   propertyAddress,
   timeSlotStart,
+  timeSlotEnd,
   publishedServiceStartAt,
+  tenantPhone,
+  inspectorFirstName,
 }: LateNoticeSheetProps) {
   const timeZone = useEffectiveTimezone();
   const isOnline = useIsOnline();
@@ -55,6 +74,9 @@ export function LateNoticeSheet({
   const [reason, setReason] = useState<LateNoticeReason | null>(null);
   const [minutesLate, setMinutesLate] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // After a successful report, holds the server result so the sheet can offer the
+  // pre-filled tenant SMS (only when a tenant phone is available).
+  const [reported, setReported] = useState<LateNoticeResponse | null>(null);
   const idempotencyKey = useRef<string>(generateIdempotencyKey());
   const submittingRef = useRef(false);
   const groupId = useId();
@@ -64,6 +86,7 @@ export function LateNoticeSheet({
       setReason(null);
       setMinutesLate(null);
       setError(null);
+      setReported(null);
       idempotencyKey.current = generateIdempotencyKey();
     }
   }, [open]);
@@ -88,10 +111,16 @@ export function LateNoticeSheet({
         body: { reason, minutesLate, ...(position ?? {}) },
         idempotencyKey: idempotencyKey.current,
       });
-      onOpenChange(false);
       showSuccess(
         `Operations know you'll arrive around ${formatInstantTime(result.estimatedArrivalAt, timeZone)} (about ${result.minutesLate} min late).`,
       );
+      // With a tenant number, stay open to offer the pre-filled SMS; otherwise the
+      // report is complete and the sheet closes as before.
+      if (tenantPhone) {
+        setReported(result);
+      } else {
+        onOpenChange(false);
+      }
     } catch (err) {
       setError(fieldEventErrorMessage(err));
     } finally {
@@ -110,6 +139,46 @@ export function LateNoticeSheet({
         </SheetHeader>
 
         <div className="mt-4 flex flex-col gap-4 overflow-y-auto">
+          {reported && tenantPhone ? (
+            <div className="flex flex-col gap-4">
+              <Alert tone="success" data-testid="late-notice-reported">
+                <span>
+                  Operations notified. You&apos;ll arrive around{' '}
+                  {formatInstantTime(reported.estimatedArrivalAt, timeZone)} (about {reported.minutesLate} min
+                  late).
+                </span>
+              </Alert>
+              <p className="text-sm text-foreground">Let the tenant know you&apos;re running late?</p>
+              <a
+                href={buildSmsUrl(
+                  tenantPhone,
+                  buildRunningLateSms({
+                    firstName: inspectorFirstName,
+                    etaTime: formatInstantTime(reported.estimatedArrivalAt, timeZone),
+                    insideWindow: isEtaWithinWindow(reported.estimatedArrivalAt, timeSlotEnd, timeZone),
+                  }),
+                )}
+                onClick={() => onOpenChange(false)}
+                data-testid="late-notice-sms"
+                className={cn(
+                  'flex min-h-touch items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-bold text-primary-foreground',
+                  'active:opacity-90',
+                )}
+              >
+                <MessageSquare className="h-5 w-5" aria-hidden="true" />
+                Text the tenant
+              </a>
+              <Button
+                variant="outlined"
+                block
+                onClick={() => onOpenChange(false)}
+                data-testid="late-notice-done"
+              >
+                Done
+              </Button>
+            </div>
+          ) : (
+            <>
           {!isOnline && (
             <Alert tone="warning" data-testid="late-notice-offline">
               <span>You need a connection to report this. Try again when you&apos;re back online.</span>
@@ -188,6 +257,8 @@ export function LateNoticeSheet({
               Cancel
             </Button>
           </div>
+            </>
+          )}
         </div>
       </SheetContent>
     </Sheet>

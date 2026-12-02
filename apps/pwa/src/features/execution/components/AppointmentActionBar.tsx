@@ -317,7 +317,9 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
         appointmentCode={code}
         propertyAddress={target.propertyAddress}
         timeSlotStart={target.timeSlotStart}
+        timeSlotEnd={target.timeSlotEnd}
         publishedServiceStartAt={target.publishedServiceStartAt}
+        tenantPhone={callContact?.phone}
       />
     </div>
   );

@@ -59,3 +59,27 @@ export const SMS_TEMPLATES: SmsTemplate[] = [
       message(firstName, "I'm here but can't access the property. How should I get in?"),
   },
 ];
+
+export interface RunningLateSmsParams {
+  /** Inspector's first name, used to sign the message (falls back to a generic signature). */
+  firstName?: string | null;
+  /** The new ETA as a wall-clock HH:mm string in the agency/effective timezone. */
+  etaTime: string;
+  /** Whether the new ETA still falls within the booked window. */
+  insideWindow: boolean;
+}
+
+/**
+ * Window-aware running-late message, offered after an inspector files a late
+ * notice (C5 #12 — the MANUAL channel; this is a native `sms:` compose the
+ * inspector chooses to send, never an automated send, and never the F06
+ * `TENANT_ETA_DELAY` automation). The copy differs by whether the new ETA is
+ * still inside the booked window (reassuring) or now past it (apologetic).
+ * GSM-7 safe: straight apostrophes and hyphens only.
+ */
+export function buildRunningLateSms({ firstName, etaTime, insideWindow }: RunningLateSmsParams): string {
+  const rest = insideWindow
+    ? `I'm running a bit behind but still expect to be there by ${etaTime}, within your booked window. Thanks for your patience.`
+    : `I'm running late and now expect to arrive around ${etaTime}. Sorry for the delay - thanks for your patience.`;
+  return message(firstName, rest);
+}
