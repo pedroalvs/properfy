@@ -126,7 +126,7 @@ describe('LateNoticeSheet', () => {
     expect(screen.getByTestId('late-notice-send')).toBeDisabled();
   });
 
-  describe('pre-filled tenant SMS after reporting (C5 #12, manual channel)', () => {
+  describe('pre-filled tenant SMS after reporting (C6 #12, manual channel)', () => {
     it('offers a native sms: compose with the inside-window copy when the ETA is still within the window', async () => {
       const user = userEvent.setup();
       const onOpenChange = vi.fn();

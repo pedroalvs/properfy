@@ -45,7 +45,7 @@ interface LateNoticeSheetProps {
   /** Published-plan stop start (instant); when present it is the reference instead. */
   publishedServiceStartAt?: string | null;
   /**
-   * Tenant phone to offer a pre-filled running-late SMS to AFTER reporting (C5 #12,
+   * Tenant phone to offer a pre-filled running-late SMS to AFTER reporting (C6 #12,
    * the MANUAL channel). When absent, no SMS step is shown and the sheet closes as
    * before. The SMS is a native `sms:` compose the inspector chooses to send — never
    * an automated send, and never the F06 `TENANT_ETA_DELAY` automation.
@@ -162,7 +162,7 @@ export function LateNoticeSheet({
                 data-testid="late-notice-sms"
                 className={cn(
                   'flex min-h-touch items-center justify-center gap-2 rounded-card bg-primary px-4 text-sm font-bold text-primary-foreground',
-                  'active:opacity-90',
+                  'active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                 )}
               >
                 <MessageSquare className="h-5 w-5" aria-hidden="true" />

@@ -12,7 +12,7 @@ function minutesOfDay(hhmm: string): number {
  * end. Both are compared as minutes-of-day; a running-late ETA is same-day near
  * the window, so midnight wrap-around is not a concern here.
  *
- * Drives the window-aware running-late SMS copy (C5 #12): inside → reassuring
+ * Drives the window-aware running-late SMS copy (C6 #12): inside → reassuring
  * ("still by {end}"), outside → apologetic ("now around {eta}").
  */
 export function isEtaWithinWindow(etaIso: string, windowEnd: string, timeZone: string): boolean {

@@ -71,7 +71,7 @@ export interface RunningLateSmsParams {
 
 /**
  * Window-aware running-late message, offered after an inspector files a late
- * notice (C5 #12 — the MANUAL channel; this is a native `sms:` compose the
+ * notice (C6 #12 — the MANUAL channel; this is a native `sms:` compose the
  * inspector chooses to send, never an automated send, and never the F06
  * `TENANT_ETA_DELAY` automation). The copy differs by whether the new ETA is
  * still inside the booked window (reassuring) or now past it (apologetic).
