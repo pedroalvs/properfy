@@ -95,7 +95,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await teardownDbHarness(harness);
-  process.env.TZ = originalTz;
+  if (originalTz === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTz;
 });
 
 describe('day-plan stop alert inputs (#2)', () => {
