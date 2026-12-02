@@ -189,7 +189,7 @@ export function EarningsPage() {
                   <p className="mt-0.5 text-[11px] text-muted-foreground">Pending this week</p>
                 </div>
               </div>
-              <p className="text-[11px] text-muted-foreground">Monday–Sunday, your local week. All-time totals are under History.</p>
+              <p className="text-[11px] text-muted-foreground">Monday–Sunday (Sydney). All-time totals are under History.</p>
             </Card>
 
             <div className="flex flex-col gap-2">

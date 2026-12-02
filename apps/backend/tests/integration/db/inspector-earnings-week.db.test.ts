@@ -102,7 +102,7 @@ describe('getInspectorEarningsSummary week window (#26)', () => {
     expect(summary.weekPending).toBe(60);
   });
 
-  it('keeps the week figures a strict subset of the all-time totals', async () => {
+  it('leaves the all-time totals unaffected by the week window', async () => {
     const summary = await repo.getInspectorEarningsSummary(inspectorId, MONTHLY_FROM, WEEK_FROM, WEEK_TO);
 
     // All-time approved for this inspector: 100 + 50 + 7 + 999 + 888 = 2044.
