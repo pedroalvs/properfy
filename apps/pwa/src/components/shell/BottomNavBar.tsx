@@ -61,6 +61,12 @@ function OffersIcon({ size = 24, className, ...props }: NavIconProps) {
 }
 
 interface NavItem {
+  /**
+   * Stable testid + tour-anchor key (`nav-<key>`), decoupled from the display
+   * `label` so the label can change (#36) without breaking the frozen tour
+   * anchors (`tour-steps.ts`), unit tests or e2e selectors.
+   */
+  key: string;
   to: string;
   icon: NavIcon;
   label: string;
@@ -83,10 +89,10 @@ export function BottomNavBar() {
   const moreActive = profileActive || earningsActive;
 
   const navItems: NavItem[] = [
-    { to: '/today', icon: House, label: 'Today', active: todayActive },
-    { to: '/schedule', icon: ScheduleIcon, label: 'Schedule', active: scheduleActive },
-    { to: '/marketplace', icon: OffersIcon, label: 'Offers', active: offersActive },
-    { to: '/profile', icon: Ellipsis, label: 'More', active: moreActive, showsBadge: true },
+    { key: 'today', to: '/today', icon: House, label: 'Today', active: todayActive },
+    { key: 'schedule', to: '/schedule', icon: ScheduleIcon, label: 'Jobs', active: scheduleActive },
+    { key: 'offers', to: '/marketplace', icon: OffersIcon, label: 'Offers', active: offersActive },
+    { key: 'more', to: '/profile', icon: Ellipsis, label: 'More', active: moreActive, showsBadge: true },
   ];
 
   return (
@@ -106,15 +112,15 @@ export function BottomNavBar() {
               aria-current={item.active ? 'page' : undefined}
               aria-label={showBadge ? `${item.label}, ${unreadNotices} unread announcements` : undefined}
               className={cn(
-                // px-1 + 10px label so the longest tab ("Schedule") fits without
-                // clipping at 320px, instead of truncating to "Sch…" (#36). The
-                // label text itself is unchanged — it is also the frozen tour /
-                // test anchor key (nav-schedule).
-                'flex min-h-touch min-w-touch touch-manipulation flex-col items-center justify-center gap-0.5 px-1 text-[10px] font-semibold transition-colors',
+                // 11px label at px-2. The testid/tour anchor is the stable
+                // `item.key` (nav-today/schedule/offers/more), decoupled from the
+                // display label (#36), so labels stay short enough to never clip at
+                // 320px while the frozen tour/test anchors are untouched.
+                'flex min-h-touch min-w-touch touch-manipulation flex-col items-center justify-center gap-0.5 px-2 text-[11px] font-semibold transition-colors',
                 item.active ? 'text-primary' : 'text-faint',
               )}
-              data-testid={`nav-${item.label.toLowerCase()}`}
-              data-tour={`nav-${item.label.toLowerCase()}`}
+              data-testid={`nav-${item.key}`}
+              data-tour={`nav-${item.key}`}
             >
               <span className="relative shrink-0">
                 <Icon size={24} aria-hidden="true" className="shrink-0" />

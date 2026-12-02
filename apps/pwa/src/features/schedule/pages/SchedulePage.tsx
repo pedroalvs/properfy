@@ -122,7 +122,7 @@ export function SchedulePage() {
 
   return (
     <div className="w-full" data-testid="schedule-page">
-      <TopBar title="Schedule" size="lg" />
+      <TopBar title="Jobs" size="lg" />
       {/* Base-address prompt (contract 00.4), below the TopBar and above the install banners.
           Non-sticky; scrolls with content. The wrapper hides when the banner renders null
           so it never adds a gap. */}
