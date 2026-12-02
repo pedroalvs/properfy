@@ -15,9 +15,8 @@ import { Alert } from '@/components/ui/Alert';
 import { RentalTenantConfirmationBanner } from '../components/RentalTenantConfirmationBanner';
 import { PropertyAddressSection } from '../components/PropertyAddressSection';
 import { ContactsSection } from '../components/ContactsSection';
-import { RestrictionsSection } from '../components/RestrictionsSection';
+import { CheckOnInspectionSection } from '../components/CheckOnInspectionSection';
 import { AppsSection } from '../components/AppsSection';
-import { KeyDetailsSection } from '../components/KeyDetailsSection';
 import { JobDetailsSection } from '../components/JobDetailsSection';
 import { StartInspectionButton } from '../components/StartInspectionButton';
 import { PropertyFilesSection } from '@/features/property-files';
@@ -157,14 +156,17 @@ export function AppointmentDetailPage() {
           </div>
         </Card>
 
-        {/* Key required — shown early so inspector doesn't miss it */}
-        {apt.keyRequired && (
-          <KeyDetailsSection
-            keyRequired={apt.keyRequired}
-            meetingLocation={null}
-            restrictions={null}
-          />
-        )}
+        {/* "Check on this inspection" (D-#9) — surfaces maintenance issues, keys and
+            restrictions at the top so the inspector sees them before scrolling. Reorder
+            only: no "verified" concept, no check-out gating. Keys/restrictions live here
+            now and are no longer rendered mid-page. Issues are online-only (never cached). */}
+        <CheckOnInspectionSection
+          appointmentId={apt.id}
+          keyRequired={apt.keyRequired}
+          meetingLocation={apt.meetingLocation}
+          restrictions={apt.restrictionDetails ?? []}
+          restrictionsSummary={apt.restrictions}
+        />
 
         {/* Property location */}
         <PropertyAddressSection
@@ -203,18 +205,6 @@ export function AppointmentDetailPage() {
 
         {/* Linked apps (credentials the inspector needs on site) */}
         <AppsSection apps={apt.apps} />
-
-        {/* On-site details (meeting location; restrictions get their own section below) */}
-        {apt.meetingLocation && (
-          <KeyDetailsSection
-            keyRequired={false}
-            meetingLocation={apt.meetingLocation}
-            restrictions={null}
-          />
-        )}
-
-        {/* Scheduling restrictions — structured when available, summary otherwise */}
-        <RestrictionsSection restrictions={apt.restrictionDetails ?? []} summary={apt.restrictions} />
 
         {/* Tenant note (left by the rental tenant via the portal) */}
         {apt.rentalTenantNote && (
