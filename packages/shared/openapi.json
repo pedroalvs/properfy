@@ -26203,6 +26203,12 @@
                     "nextPayment": {
                       "type": "number"
                     },
+                    "weekApproved": {
+                      "type": "number"
+                    },
+                    "weekPending": {
+                      "type": "number"
+                    },
                     "monthly": {
                       "type": "array",
                       "items": {
@@ -26228,6 +26234,8 @@
                     "currency",
                     "totalApproved",
                     "nextPayment",
+                    "weekApproved",
+                    "weekPending",
                     "monthly"
                   ],
                   "additionalProperties": false

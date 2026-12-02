@@ -1145,6 +1145,10 @@ export const inspectorEarningsSummaryResponseSchema = z.object({
   currency: z.string().nullable(),
   totalApproved: z.number(),
   nextPayment: z.number(),
+  // "This week" figures (#26): approved + pending payout totals for the current
+  // Monday–Sunday week in the platform timezone (Sydney).
+  weekApproved: z.number(),
+  weekPending: z.number(),
   monthly: z.array(z.object({
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Must be YYYY-MM'),
     total: z.number(),

@@ -162,6 +162,7 @@ day-plan route map (`features/day-plan/components/RouteMapView.tsx`) consume it 
 
 ### 4.5 Earnings (`features/earnings`, route `/earnings`)
 
+- **"This week" (#26).** `EarningsPage` segment control is **This week | History**. The "This week" tab shows the real weekly figures from the summary endpoint — `week-approved-card` (`summary.weekApproved`) + `week-pending-card` (`summary.weekPending`), Monday–Sunday Sydney — plus the monthly chart + recent-payments/invoice side column; the **all-time** totals (`totalApproved`/`nextPayment`) moved to an `all-time-card` at the top of the **History** tab. TopBar `showBack backTo="/profile"` (added in Onda A, not duplicated). Consumes the #26 `weekApproved`/`weekPending` summary contract — no local type.
 - Financial summary (current period)
 - Inspector invoice history (`InvoiceListPage`, `InvoiceDetailPage`) and request flow (`RequestInvoicePage`)
 - Per-appointment payout details
