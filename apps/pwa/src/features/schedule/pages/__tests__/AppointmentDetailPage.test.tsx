@@ -157,14 +157,25 @@ describe('AppointmentDetailPage', () => {
     expect(screen.getByTestId('start-inspection-cta')).toHaveTextContent('Check in');
   });
 
-  it('pins the CTA to the bottom of the detail pane on tablet', () => {
-    // In the fillHeight two-pane detail pane the CTA stays reachable as the pane scrolls on its
-    // own; phone keeps it inline at the end (the md: gate). The opaque footer spans the pane width.
+  it('fixes the action bar above the nav on phone and keeps it sticky in the pane on tablet (C2 #7)', () => {
+    // Phone: the whole page scrolls under the fixed bottom nav, so the bar is
+    // `fixed` just above it (`bottom-nav-clear`, safe-area included). Tablet: the
+    // detail pane owns its scroll, so the bar reverts to `md:sticky` within it.
     renderPage();
-    const ctaWrapper = screen.getByTestId('start-inspection-cta').parentElement!;
-    expect(ctaWrapper.className).toContain('md:sticky');
-    expect(ctaWrapper.className).toContain('md:bottom-0');
-    expect(ctaWrapper.className).toContain('md:bg-background');
+    const bar = screen.getByTestId('detail-action-bar');
+    expect(bar.className).toContain('fixed');
+    expect(bar.className).toContain('bottom-nav-clear');
+    expect(bar.className).toContain('inset-x-0');
+    expect(bar.className).toContain('md:sticky');
+    expect(bar.className).toContain('md:bottom-0');
+    expect(bar.className).toContain('bg-background');
+  });
+
+  it('reserves bottom space on phone so the fixed bar never covers content (C2 #7)', () => {
+    renderPage();
+    const root = screen.getByTestId('appointment-detail-page');
+    expect(root.className).toContain('pb-28');
+    expect(root.className).toContain('md:pb-0');
   });
 
   it('shows resume CTA when there is local execution in progress', () => {
@@ -338,17 +349,39 @@ describe('AppointmentDetailPage', () => {
     expect(screen.getByText(/Monday/)).toBeInTheDocument();
   });
 
-  describe('field-event secondary actions', () => {
-    it('shows Running late and Can\'t do this job for a scheduled appointment', async () => {
+  describe('field-event secondary actions (in the ⋮ overflow menu, C2 #7)', () => {
+    it('moves Running late and Can\'t do into the ⋮ menu for a scheduled appointment', async () => {
       const user = userEvent.setup();
       renderPage();
-      expect(screen.getByTestId('detail-field-actions')).toBeInTheDocument();
+      // No longer loose buttons — hidden until the menu opens.
+      expect(screen.queryByTestId('detail-cant-do')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('detail-running-late')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('detail-more-actions'));
+
+      expect(screen.getByRole('menuitem', { name: 'Running late' })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: "Can't do this job" })).toBeInTheDocument();
+    });
+
+    it('opens the Can\'t do sheet from the ⋮ menu', async () => {
+      const user = userEvent.setup();
+      renderPage();
       expect(screen.getByTestId('cant-do-sheet')).toHaveAttribute('data-open', 'false');
+      await user.click(screen.getByTestId('detail-more-actions'));
       await user.click(screen.getByTestId('detail-cant-do'));
       expect(screen.getByTestId('cant-do-sheet')).toHaveAttribute('data-open', 'true');
     });
 
-    it('hides the field-event actions once the appointment is done', () => {
+    it('opens the Running late sheet from the ⋮ menu', async () => {
+      const user = userEvent.setup();
+      renderPage();
+      expect(screen.getByTestId('late-sheet')).toHaveAttribute('data-open', 'false');
+      await user.click(screen.getByTestId('detail-more-actions'));
+      await user.click(screen.getByTestId('detail-running-late'));
+      expect(screen.getByTestId('late-sheet')).toHaveAttribute('data-open', 'true');
+    });
+
+    it('hides the ⋮ menu once the appointment is done', () => {
       mockUseInspectorAppointment.mockReturnValue({
         data: { data: { ...appointmentData.data, status: AppointmentStatus.DONE } },
         isLoading: false,
@@ -356,7 +389,7 @@ describe('AppointmentDetailPage', () => {
         refetch: vi.fn(),
       });
       renderPage();
-      expect(screen.queryByTestId('detail-field-actions')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('detail-more-actions')).not.toBeInTheDocument();
     });
   });
 
