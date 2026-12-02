@@ -42,6 +42,7 @@ function makeStop(overrides: Partial<DayPlanStop> = {}): DayPlanStop {
     serviceTypeName: 'Routine',
     keyRequired: false,
     meetingLocation: null,
+    alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
     rentalTenantConfirmationStatus: 'CONFIRMED',
     rentalTenantNote: null,
     primaryContact: { name: 'Jane Doe', phone: '+61412345678', role: 'RENTAL_TENANT' },

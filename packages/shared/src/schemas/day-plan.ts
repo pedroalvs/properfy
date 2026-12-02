@@ -74,6 +74,22 @@ export const dayPlanStopSchema = z.object({
   serviceTypeName: z.string(),
   keyRequired: z.boolean(),
   meetingLocation: z.string().nullable(),
+  /**
+   * Derived badge flags for the stop card (#2). All reuse existing data — there is
+   * NO new "maintenance" field: `hasOpenIssue` is a non-deleted F10 property issue
+   * linked to the appointment (the maintenance signal); `hasKeyLocation` and
+   * `hasRestrictions` are presence-only (the card never needs the text).
+   */
+  alerts: z.object({
+    /** A non-deleted F10 property issue is linked to this appointment. */
+    hasOpenIssue: z.boolean(),
+    /** The job needs keys (`appointment.key_required`). Mirrors the top-level `keyRequired`. */
+    keyRequired: z.boolean(),
+    /** A key-location note is present (`appointment.key_location`). */
+    hasKeyLocation: z.boolean(),
+    /** The appointment has scheduling restrictions (presence only, not the text). */
+    hasRestrictions: z.boolean(),
+  }),
   rentalTenantConfirmationStatus: z.string(),
   /** The rental tenant's free-text observation from the portal (e.g. "call 30 minutes before"). */
   rentalTenantNote: z.string().nullable(),

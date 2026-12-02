@@ -107,6 +107,12 @@ export function buildDayPlanResponse(
       serviceTypeName: c?.serviceTypeName ?? '',
       keyRequired: c?.keyRequired ?? false,
       meetingLocation: c?.meetingLocation ?? null,
+      alerts: {
+        hasOpenIssue: c?.hasOpenIssue ?? false,
+        keyRequired: c?.keyRequired ?? false,
+        hasKeyLocation: (c?.keyLocation ?? '').trim() !== '',
+        hasRestrictions: c?.hasRestrictions ?? false,
+      },
       rentalTenantConfirmationStatus: c?.rentalTenantConfirmationStatus ?? '',
       rentalTenantNote: c?.rentalTenantNote ?? null,
       primaryContact: contact,
