@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { RentalTenantConfirmationBadge } from './RentalTenantConfirmationBadge';
 import { AppointmentCardActions } from './AppointmentCardActions';
 import { FLOW_TYPE_MAP, PILL_TONE_CLASS } from '@/lib/status-colors';
+import { SyncStatusChip } from '@/features/execution/components/SyncStatusChip';
 import type { InspectorAppointment } from '../types';
 import { formatTimeWindow, isScheduleRisk } from '../lib/time-slot';
 
@@ -111,6 +112,7 @@ export const AppointmentCard = memo(function AppointmentCard({ appointment, toda
               Unconfirmed
             </Badge>
           )}
+          <SyncStatusChip appointmentId={appointment.id} className="shrink-0" />
         </div>
         <RentalTenantConfirmationBadge status={appointment.rentalTenantConfirmation} />
       </div>
