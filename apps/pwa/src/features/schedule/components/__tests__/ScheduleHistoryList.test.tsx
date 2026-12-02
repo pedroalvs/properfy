@@ -88,6 +88,8 @@ describe('ScheduleHistoryList', () => {
   it('navigates to /schedule/:id when a card is clicked', () => {
     render(<ScheduleHistoryList items={[items[0]!]} />);
     fireEvent.click(screen.getByTestId(`appointment-card-${items[0]!.id}`));
-    expect(mockNavigate).toHaveBeenCalledWith(`/schedule/${items[0]!.id}`);
+    expect(mockNavigate).toHaveBeenCalledWith(`/schedule/${items[0]!.id}`, {
+      state: { from: 'schedule' },
+    });
   });
 });

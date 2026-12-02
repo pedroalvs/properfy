@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ClockAlert, Info } from 'lucide-react';
 import { AppointmentStatus, FIELD_ISSUE_REASON_LABELS, type FieldIssueReason } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
@@ -24,6 +24,7 @@ import { PropertyFilesSection } from '@/features/property-files';
 import { useInspectorAppointment } from '../hooks/useInspectorAppointment';
 import { useLocalExecutionState } from '@/features/execution/hooks/useLocalExecutionState';
 import { getErrorMessage } from '@/lib/api-error';
+import { readDetailOrigin, originToPath } from '@/lib/detail-nav';
 import { cn } from '@properfy/frontend-standards';
 import { FLOW_TYPE_MAP, PILL_TONE_CLASS } from '@/lib/status-colors';
 import { formatScheduleDate, formatTimeWindow } from '../lib/time-slot';
@@ -31,6 +32,12 @@ import { formatScheduleDate, formatTimeWindow } from '../lib/time-slot';
 export function AppointmentDetailPage() {
   const { appointmentId } = useParams<{ appointmentId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Tab-aware back fallback (C4 #19): on a cold/deep-link load useGoBack cannot
+  // pop history, so it falls back to the tab the detail was opened from (passed in
+  // nav state); absent state (a true deep link) keeps the /schedule default.
+  const origin = readDetailOrigin(location.state);
+  const backTo = origin ? originToPath(origin) : '/schedule';
   const { data, isLoading, isError, error, refetch, jobDetails } = useInspectorAppointment(appointmentId!);
   const { state: localExecutionState, isRestored } = useLocalExecutionState(appointmentId!);
   const timeZone = useEffectiveTimezone();
@@ -40,7 +47,7 @@ export function AppointmentDetailPage() {
   if (isLoading) {
     return (
       <div>
-        <TopBar title="Appointment" showBack backHideOnWide />
+        <TopBar title="Appointment" showBack backTo={backTo} backHideOnWide />
         <div className="px-page-x py-4">
           <LoadingState rows={6} variant="card" />
         </div>
@@ -51,7 +58,7 @@ export function AppointmentDetailPage() {
   if (isError || !data?.data) {
     return (
       <div>
-        <TopBar title="Appointment" showBack backHideOnWide />
+        <TopBar title="Appointment" showBack backTo={backTo} backHideOnWide />
         <ErrorState
           message="Failed to load appointment"
           detail={error ? getErrorMessage(error) : undefined}
@@ -84,7 +91,7 @@ export function AppointmentDetailPage() {
 
   return (
     <div className="w-full" data-testid="appointment-detail-page">
-      <TopBar title={apt.serviceTypeName} showBack backHideOnWide />
+      <TopBar title={apt.serviceTypeName} showBack backTo={backTo} backHideOnWide />
 
       <div className="flex flex-col gap-3 px-page-x py-4">
         {/* "You reported…" — the inspector's own last "Can't do this job" on a job

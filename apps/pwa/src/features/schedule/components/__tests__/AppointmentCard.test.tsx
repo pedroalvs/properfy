@@ -142,7 +142,8 @@ describe('AppointmentCard — content and structure', () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
     await user.click(screen.getByTestId('appointment-card-apt-1'));
-    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1');
+    // Carries the origin tab so the detail keeps Schedule active / backs out to it (C4 #19).
+    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1', { state: { from: 'schedule' } });
 
     mockNavigate.mockClear();
     await user.click(screen.getByTestId('card-more-actions'));
