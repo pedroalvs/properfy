@@ -40,7 +40,7 @@ function scheduleClipboardClear() {
  * for {@link REVEAL_DURATION_MS} then auto-hides (C3 #14). Copy stays available
  * and schedules a best-effort clipboard clear. **This is visual protection only**
  * — the plaintext still lives in the appointment-detail cache (see apps/pwa
- * CLAUDE.md §4.4); real protection would need backend scoping, which is out of
+ * CLAUDE.md §5); real protection would need backend scoping, which is out of
  * scope here.
  */
 function CredentialRow({ label, value, testId }: { label: string; value: string; testId: string }) {
@@ -61,13 +61,14 @@ function CredentialRow({ label, value, testId }: { label: string; value: string;
       clearTimeout(revealTimer.current);
       revealTimer.current = null;
     }
-    setRevealed((prev) => {
-      const next = !prev;
-      if (next) {
-        revealTimer.current = setTimeout(() => setRevealed(false), REVEAL_DURATION_MS);
-      }
-      return next;
-    });
+    const next = !revealed;
+    setRevealed(next);
+    // Scheduling lives outside the state updater so a StrictMode double-invoke
+    // can't leave an orphan timer; a user toggle always runs on a fresh render,
+    // so reading `revealed` from the closure is correct here.
+    if (next) {
+      revealTimer.current = setTimeout(() => setRevealed(false), REVEAL_DURATION_MS);
+    }
   };
 
   const copy = () => {
