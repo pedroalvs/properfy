@@ -34,13 +34,20 @@ describe('system notice types + criticality', () => {
     expect(isCriticalSystemNoticeType('APPOINTMENT_AUTO_REJECTED')).toBe(false);
   });
 
-  it('exposes exactly the five system types', () => {
+  it('the tenant confirm/cancel notices are never critical (C7 #35 — push + in-app only)', () => {
+    expect(isCriticalSystemNoticeType('TENANT_CONFIRMED')).toBe(false);
+    expect(isCriticalSystemNoticeType('TENANT_CANCELLED')).toBe(false);
+  });
+
+  it('exposes exactly the seven system types', () => {
     expect([...SYSTEM_INSPECTOR_NOTICE_TYPES]).toEqual([
       'ROUTE_PUBLISHED',
       'ROUTE_CHANGED',
       'COMPLETION_REMINDER',
       'PERFORMANCE_MESSAGE',
       'APPOINTMENT_AUTO_REJECTED',
+      'TENANT_CONFIRMED',
+      'TENANT_CANCELLED',
     ]);
   });
 });
