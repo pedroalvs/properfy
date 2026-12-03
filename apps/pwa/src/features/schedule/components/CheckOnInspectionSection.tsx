@@ -82,7 +82,11 @@ export function CheckOnInspectionSection({
   }
 
   return (
-    <section className="flex flex-col gap-3" data-testid="check-on-inspection">
+    <section
+      id="check-on-inspection"
+      className="scroll-mt-16 flex flex-col gap-3"
+      data-testid="check-on-inspection"
+    >
       <div className="flex items-center gap-2">
         <ClipboardCheck className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
         <h2 className="text-sm font-bold text-foreground">Check on this inspection</h2>

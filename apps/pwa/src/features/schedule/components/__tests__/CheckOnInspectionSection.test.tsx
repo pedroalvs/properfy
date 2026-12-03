@@ -52,7 +52,10 @@ describe('CheckOnInspectionSection', () => {
       restrictions: [{ isHome: true, unavailableDays: [], unavailableHours: [], notes: null }],
     });
 
-    expect(screen.getByTestId('check-on-inspection')).toBeInTheDocument();
+    const section = screen.getByTestId('check-on-inspection');
+    expect(section).toBeInTheDocument();
+    // D-#2: a stable anchor id so an on-card alert badge can deep-link to the block.
+    expect(section).toHaveAttribute('id', 'check-on-inspection');
     expect(screen.getByText('Check on this inspection')).toBeInTheDocument();
     // Maintenance issue surfaced via the reused IssueCard.
     expect(screen.getByTestId('issue-card-iss-1')).toHaveTextContent('Broken tap in kitchen');

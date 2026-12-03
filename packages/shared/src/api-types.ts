@@ -10419,6 +10419,12 @@ export interface paths {
                                     /** @enum {string} */
                                     executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                     agencyName?: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     propertyAddress: string;
                                     suburb: string;
                                     serviceTypeName: string;
@@ -10445,6 +10451,12 @@ export interface paths {
                                     /** @enum {string} */
                                     executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                     agencyName?: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     propertyAddress: string;
                                     suburb: string;
                                     serviceTypeName: string;
@@ -10516,6 +10528,12 @@ export interface paths {
                                     /** @enum {string} */
                                     executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                     agencyName?: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                 }[];
                             };
                         } | {
@@ -10538,6 +10556,12 @@ export interface paths {
                                 /** @enum {string} */
                                 executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                 agencyName?: string | null;
+                                alerts: {
+                                    hasOpenIssue: boolean;
+                                    keyRequired: boolean;
+                                    hasKeyLocation: boolean;
+                                    hasRestrictions: boolean;
+                                };
                                 propertyAddress: string;
                                 suburb: string;
                                 serviceTypeName: string;

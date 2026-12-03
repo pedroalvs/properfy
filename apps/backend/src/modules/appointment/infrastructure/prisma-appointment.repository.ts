@@ -297,6 +297,10 @@ export class PrismaAppointmentRepository implements IAppointmentRepository {
         // Only the availability column: the list needs the rental tenant's
         // weekly slots for the map's Confirm column, not the whole restriction.
         restrictions: { select: { available_slots_json: true } },
+        // #2 alert input: open F10 issue (non-deleted, linked to the appointment).
+        // Filtered relation count — no row fetch; same scope as the `withIssues`
+        // list filter and the day-plan stop alerts.
+        _count: { select: { property_issues: { where: { deleted_at: null } } } },
       },
     });
     return rows.map((row) => {
@@ -330,6 +334,10 @@ export class PrismaAppointmentRepository implements IAppointmentRepository {
           row.restrictions
             .map((r) => r.available_slots_json as AvailableSlot[] | null)
             .find((slots) => slots?.length) ?? null,
+        // #2 presence-only alert inputs (mirror the day-plan stop derivation).
+        hasOpenIssue: row._count.property_issues > 0,
+        hasKeyLocation: (appointment.keyLocation ?? '').trim() !== '',
+        hasRestrictions: row.restrictions.length > 0,
       };
     });
   }

@@ -932,6 +932,23 @@ export const inspectorScheduleItemSchema = z.object({
   meetingLocation: z.string().nullable(),
   executionStatus: z.enum(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']),
   agencyName: z.string().nullable().optional(),
+  /**
+   * Derived badge flags for the schedule card (#2) — the same presence-only alerts
+   * the day-plan stop carries (see `dayPlanStopSchema.alerts`). All reuse existing
+   * data (F10 issues, `key_required`, `key_location`, scheduling restrictions); the
+   * card never needs the restriction/key text. `alerts.keyRequired` mirrors the
+   * top-level `keyRequired`, exactly like the day-plan stop.
+   */
+  alerts: z.object({
+    /** A non-deleted F10 property issue is linked to this appointment. */
+    hasOpenIssue: z.boolean(),
+    /** The job needs keys (`appointment.key_required`). Mirrors the top-level `keyRequired`. */
+    keyRequired: z.boolean(),
+    /** A key-location note is present (`appointment.key_location`). */
+    hasKeyLocation: z.boolean(),
+    /** The appointment has scheduling restrictions (presence only, not the text). */
+    hasRestrictions: z.boolean(),
+  }),
 });
 
 export const inspectorScheduleResponseSchema = z.object({
