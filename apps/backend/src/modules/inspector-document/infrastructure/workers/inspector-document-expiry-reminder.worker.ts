@@ -46,7 +46,7 @@ export class InspectorDocumentExpiryReminderWorker {
 
     for (const row of rows) {
       if (row.expiresAt === lapsedDay) {
-        this.signalLapse(row.inspectorId, row.documentType, row.expiresAt, row.inspectorName);
+        this.signalLapse(row.inspectorId, row.documentType, row.expiresAt);
         lapsesSignalled += 1;
         continue;
       }
@@ -79,9 +79,9 @@ export class InspectorDocumentExpiryReminderWorker {
     inspectorId: string,
     documentType: string,
     expiresAt: string,
-    inspectorName: string,
   ): void {
     // Ops signal (D6): surfaced via audit + a warn log. Not an inspector notice.
+    // Log only the inspectorId — the name is PII and consumers can resolve it.
     this.audit.log({
       action: 'inspector_document.lapsed',
       actorType: 'SYSTEM',
@@ -90,7 +90,7 @@ export class InspectorDocumentExpiryReminderWorker {
       after: { inspectorId, documentType, expiresAt },
     });
     this.logger?.warn(
-      { inspectorId, inspectorName, documentType, expiresAt },
+      { inspectorId, documentType, expiresAt },
       'inspector verified document has lapsed',
     );
   }
