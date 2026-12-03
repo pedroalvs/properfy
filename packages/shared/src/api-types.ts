@@ -11272,6 +11272,8 @@ export interface paths {
                             currency: string | null;
                             totalApproved: number;
                             nextPayment: number;
+                            weekApproved: number;
+                            weekPending: number;
                             monthly: {
                                 month: string;
                                 total: number;
@@ -11415,6 +11417,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -11593,6 +11601,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -11858,6 +11872,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -12014,6 +12034,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -12183,6 +12209,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {

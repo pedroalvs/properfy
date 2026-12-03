@@ -149,14 +149,26 @@ export class PrismaFinancialEntryRepository implements IFinancialEntryRepository
     return summary;
   }
 
-  async getInspectorEarningsSummary(inspectorId: string, monthlyFrom: Date): Promise<InspectorEarningsSummary> {
+  async getInspectorEarningsSummary(
+    inspectorId: string,
+    monthlyFrom: Date,
+    weekFrom: Date,
+    weekTo: Date,
+  ): Promise<InspectorEarningsSummary> {
     // Q12 (F08-6): the inspector's own earnings include goal bonuses alongside payouts.
     const payoutWhere = { inspector_id: inspectorId, entry_type: { in: INSPECTOR_INVOICE_ENTRY_TYPES } };
 
-    const [byStatus, latest, windowRows] = await Promise.all([
+    const [byStatus, byStatusThisWeek, latest, windowRows] = await Promise.all([
       this.prisma.financialEntry.groupBy({
         by: ['status'],
         where: payoutWhere,
+        _sum: { amount: true },
+      }),
+      // "This week" (#26): approved + pending totals whose effective_at falls in the
+      // current Monday–Sunday Sydney week, as the half-open UTC range [weekFrom, weekTo).
+      this.prisma.financialEntry.groupBy({
+        by: ['status'],
+        where: { ...payoutWhere, effective_at: { gte: weekFrom, lt: weekTo } },
         _sum: { amount: true },
       }),
       this.prisma.financialEntry.findFirst({
@@ -178,6 +190,14 @@ export class PrismaFinancialEntryRepository implements IFinancialEntryRepository
       if (row.status === 'PENDING') nextPayment = amount;
     }
 
+    let weekApproved = 0;
+    let weekPending = 0;
+    for (const row of byStatusThisWeek) {
+      const amount = Number(row._sum?.amount ?? 0);
+      if (row.status === 'APPROVED') weekApproved = amount;
+      if (row.status === 'PENDING') weekPending = amount;
+    }
+
     const buckets = new Map<string, number>();
     for (const row of windowRows) {
       const key = formatMonthKey(row.effective_at);
@@ -187,7 +207,7 @@ export class PrismaFinancialEntryRepository implements IFinancialEntryRepository
       .map(([month, total]) => ({ month, total }))
       .sort((a, b) => a.month.localeCompare(b.month));
 
-    return { totalApproved, nextPayment, currency: latest?.currency ?? null, monthly };
+    return { totalApproved, nextPayment, weekApproved, weekPending, currency: latest?.currency ?? null, monthly };
   }
 
   async findById(id: string, tenantId?: string): Promise<FinancialEntryEntity | null> {

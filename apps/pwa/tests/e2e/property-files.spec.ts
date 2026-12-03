@@ -77,7 +77,11 @@ test.describe('Property files — report issue (F10-3)', () => {
     });
     expect(request.headers()['idempotency-key']).toBeTruthy();
 
-    await expect(page.getByTestId(`issue-card-${PROPERTY_ISSUE_ID}`)).toBeVisible();
+    // Scoped to the Files section: the D-#9 "Check on this inspection" block also
+    // surfaces the same issue at the top (shared query), so the id is not unique page-wide.
+    await expect(
+      page.getByTestId('property-files-section').getByTestId(`issue-card-${PROPERTY_ISSUE_ID}`),
+    ).toBeVisible();
   });
 });
 

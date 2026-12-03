@@ -7,9 +7,20 @@ import { AppointmentDetailPage } from '../AppointmentDetailPage';
 
 const mockUseInspectorAppointment = vi.fn();
 const mockUseLocalExecutionState = vi.fn();
+const mockUsePropertyIssues = vi.fn();
 
 vi.mock('@/features/schedule/hooks/useInspectorAppointment', () => ({
   useInspectorAppointment: (...args: unknown[]) => mockUseInspectorAppointment(...args),
+}));
+
+// property-files is consumed by the top "Check on this inspection" block (issues)
+// and the bottom Files section. Stub it so neither needs a QueryClient/network here.
+vi.mock('@/features/property-files', () => ({
+  PropertyFilesSection: () => <div data-testid="property-files-section" />,
+  IssueCard: ({ issue }: { issue: { id: string; reason: string } }) => (
+    <div data-testid={`issue-card-${issue.id}`}>{issue.reason}</div>
+  ),
+  usePropertyIssues: () => mockUsePropertyIssues(),
 }));
 
 vi.mock('@/features/execution/hooks/useLocalExecutionState', () => ({
@@ -36,8 +47,22 @@ vi.mock('@/features/field-events/components/LateNoticeSheet', () => ({
 }));
 
 vi.mock('@/components/shell/TopBar', () => ({
-  TopBar: ({ title, backHideOnWide }: { title: string; backHideOnWide?: boolean }) => (
-    <div data-testid="topbar" data-back-hide-on-wide={backHideOnWide ? 'true' : 'false'}>{title}</div>
+  TopBar: ({
+    title,
+    backHideOnWide,
+    backTo,
+  }: {
+    title: string;
+    backHideOnWide?: boolean;
+    backTo?: string;
+  }) => (
+    <div
+      data-testid="topbar"
+      data-back-hide-on-wide={backHideOnWide ? 'true' : 'false'}
+      data-back-to={backTo}
+    >
+      {title}
+    </div>
   ),
 }));
 
@@ -74,9 +99,11 @@ vi.mock('../../components/StartInspectionButton', () => ({
   ),
 }));
 
-function renderPage() {
+type Entry = string | { pathname: string; state?: { from: string } };
+
+function renderPage(entry: Entry = '/schedule/apt-1') {
   return render(
-    <MemoryRouter initialEntries={['/schedule/apt-1']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/schedule/:appointmentId" element={<AppointmentDetailPage />} />
       </Routes>
@@ -116,6 +143,9 @@ describe('AppointmentDetailPage', () => {
   beforeEach(() => {
     mockUseInspectorAppointment.mockReset();
     mockUseLocalExecutionState.mockReset();
+    mockUsePropertyIssues
+      .mockReset()
+      .mockReturnValue({ issues: [], isLoading: false, isError: false, refetch: vi.fn() });
 
     mockUseInspectorAppointment.mockReturnValue({
       data: appointmentData,
@@ -176,6 +206,23 @@ describe('AppointmentDetailPage', () => {
     const root = screen.getByTestId('appointment-detail-page');
     expect(root.className).toContain('pb-28');
     expect(root.className).toContain('md:pb-0');
+  });
+
+  describe('tab-aware back fallback (C4 #19)', () => {
+    it('sets backTo to the Today tab when opened from Today', () => {
+      renderPage({ pathname: '/schedule/apt-1', state: { from: 'today' } });
+      expect(screen.getByTestId('topbar')).toHaveAttribute('data-back-to', '/today');
+    });
+
+    it('sets backTo to the Schedule tab when opened from Schedule', () => {
+      renderPage({ pathname: '/schedule/apt-1', state: { from: 'schedule' } });
+      expect(screen.getByTestId('topbar')).toHaveAttribute('data-back-to', '/schedule');
+    });
+
+    it('falls back to the Schedule list on a deep link with no origin state', () => {
+      renderPage('/schedule/apt-1');
+      expect(screen.getByTestId('topbar')).toHaveAttribute('data-back-to', '/schedule');
+    });
   });
 
   it('shows resume CTA when there is local execution in progress', () => {
@@ -347,6 +394,36 @@ describe('AppointmentDetailPage', () => {
     expect(screen.getByTestId('restrictions-section')).toBeInTheDocument();
     expect(screen.getByText('Tenant will be home')).toBeInTheDocument();
     expect(screen.getByText(/Monday/)).toBeInTheDocument();
+  });
+
+  it('surfaces the "Check on this inspection" block with issues above Job Details (D-#9)', () => {
+    mockUsePropertyIssues.mockReturnValue({
+      issues: [{ id: 'iss-1', reason: 'Leaking pipe' }],
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    mockUseInspectorAppointment.mockReturnValue({
+      data: appointmentData,
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+      jobDetails: {
+        agency: { id: 't1', name: 'Alpha Realty' },
+        tenantContacts: [],
+        keys: { keyRequired: false, keyLocation: null },
+        propertyManager: null,
+        payment: { payoutAmount: 80, currency: 'AUD' },
+      },
+    });
+
+    renderPage();
+
+    const block = screen.getByTestId('check-on-inspection');
+    const jobDetails = screen.getByTestId('job-details-section');
+    expect(screen.getByTestId('issue-card-iss-1')).toHaveTextContent('Leaking pipe');
+    // The block (issues/keys/restrictions) must come before Job Details in the DOM.
+    expect(block.compareDocumentPosition(jobDetails) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   describe('field-event secondary actions (in the ⋮ overflow menu, C2 #7)', () => {
