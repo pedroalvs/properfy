@@ -118,6 +118,6 @@ describe('StartInspectionButton', () => {
     );
     const button = screen.getByTestId('start-inspection-button');
     expect(button).not.toBeDisabled();
-    expect(button).toHaveTextContent('Resume Inspection');
+    expect(button).toHaveTextContent('Resume check-out');
   });
 });

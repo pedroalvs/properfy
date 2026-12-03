@@ -8,15 +8,16 @@ interface RentalTenantConfirmationBadgeProps {
   status: RentalTenantConfirmationStatus;
 }
 
-// Both negative outcomes use the strong red pill so neither is easy to miss
-// (NO_RESPONSE was previously a weak gray, #10). They stay distinct through the
-// icon + label below (HelpCircle "No response" = silence vs XCircle
-// "Unavailable" = tenant declined), so the four real backend states are never
-// collapsed into three.
+// The two negative outcomes get distinct tones (#10) so neither is missed and
+// they are not confused with each other: NO_RESPONSE (silence past the deadline —
+// an unresolved risk to chase) is the strong red pill (was a weak gray before),
+// while UNAVAILABLE (tenant answered they can't make it — needs a reschedule) is
+// amber. They also differ by icon + label (HelpCircle "No response" vs XCircle
+// "Unavailable"), so the four real backend states are never collapsed into three.
 const tones: Record<RentalTenantConfirmationStatus, NonNullable<BadgeProps['tone']>> = {
   CONFIRMED: 'green',
   PENDING: 'amber',
-  UNAVAILABLE: 'red',
+  UNAVAILABLE: 'amber',
   NO_RESPONSE: 'red',
 };
 

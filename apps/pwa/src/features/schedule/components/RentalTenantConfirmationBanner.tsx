@@ -29,17 +29,20 @@ const bannerConfig: Record<
   },
   [RentalTenantConfirmationStatus.UNAVAILABLE]: {
     icon: XCircle,
+    // Amber (warning), not destructive (#10): the tenant answered they can't make
+    // it — a known state that needs a reschedule, distinct from the red
+    // NO_RESPONSE risk below. Kept apart from the amber PENDING by icon + label.
     label: 'Tenant unavailable',
     sublabel: 'Tenant indicated they are not available. Confirm with your coordinator.',
-    bg: 'bg-destructive/8',
-    border: 'border-destructive/20',
-    text: 'text-destructive',
+    bg: 'bg-warning/8',
+    border: 'border-warning/20',
+    text: 'text-warning',
   },
   [RentalTenantConfirmationStatus.NO_RESPONSE]: {
     icon: HelpCircle,
     // Strong (destructive) rather than muted gray (#10): silence past the
     // deadline is a real risk the inspector must notice. Distinct from
-    // UNAVAILABLE by icon + label, so the two negatives are not conflated.
+    // UNAVAILABLE by tone + icon + label, so the two negatives are not conflated.
     label: 'No response',
     sublabel: 'Tenant did not respond. Check with your coordinator before attending.',
     bg: 'bg-destructive/8',
