@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
 import { blockExternal, blockUnmockedApi, stubJson, stubJsonPrefix } from './api';
-import { DAY_PLAN_TODAY, INSPECTOR_ME, PROPERTY_FILES_EMPTY, PROPERTY_ISSUES_EMPTY, SCHEDULE_MONTH_EMPTY } from './fixtures';
+import {
+  AUTH_SESSIONS_EMPTY,
+  AVAILABILITY_TEMPLATE_EMPTY,
+  DAY_PLAN_TODAY,
+  INSPECTOR_ME,
+  PROPERTY_FILES_EMPTY,
+  PROPERTY_ISSUES_EMPTY,
+  SCHEDULE_MONTH_EMPTY,
+} from './fixtures';
 
 export { INSPECTOR_ME };
 
@@ -40,6 +48,16 @@ export { INSPECTOR_ME };
  *     (ProfilePage), which fetches the program on every Profile load. Returned
  *     DIRECTLY (no `{ data }` envelope). Default = an empty program; a spec that
  *     exercises Challenges content overrides it (last route wins).
+ *   - `GET /v1/inspectors/me/availability-template` — the Profile availability grid
+ *     (`useInspectorAvailabilityTemplate`) reads it, fetched on boot once the user is
+ *     known. Default = an empty template (`AVAILABILITY_TEMPLATE_EMPTY`, every day OFF
+ *     in template + overrides) so nothing changes and specs stay quiet; a spec that
+ *     exercises availability overrides it (last route wins).
+ *   - `GET /v1/auth/sessions` — the Profile account sessions list (`useSessions`)
+ *     reads it on boot. Default = an empty list (`AUTH_SESSIONS_EMPTY`) so the list
+ *     shows no active sessions and specs stay quiet; a spec that exercises sessions
+ *     overrides it (last route wins). `stubJson` matches the pathname only, so the
+ *     `/{sessionId}` DELETE sub-path is not shadowed.
  *   - `GET /v1/inspector/schedule/month` — C1 mounts the overdue-jobs line on the
  *     Today screen (`OverdueJobsLine` → `useScheduleMonth`), which fetches the month
  *     on every `/today` boot. Default = an empty month (`SCHEDULE_MONTH_EMPTY`, zero
@@ -51,6 +69,8 @@ export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status
   { path: '/v1/inspectors/me/app-state', body: null, status: 204 },
   { path: '/v1/property-files', body: { data: PROPERTY_FILES_EMPTY } },
   { path: '/v1/property-issues', body: { data: PROPERTY_ISSUES_EMPTY } },
+  { path: '/v1/inspectors/me/availability-template', body: { data: AVAILABILITY_TEMPLATE_EMPTY } },
+  { path: '/v1/auth/sessions', body: { data: AUTH_SESSIONS_EMPTY } },
   { path: '/v1/inspector/schedule/month', body: { data: SCHEDULE_MONTH_EMPTY } },
   {
     path: '/v1/inspectors/me',

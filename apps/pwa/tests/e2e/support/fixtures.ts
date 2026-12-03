@@ -78,6 +78,50 @@ export function makeScheduleMonth(today: string, appointments: ScheduleItem[] = 
 export const SCHEDULE_MONTH_EMPTY = makeScheduleMonth(SAMPLE_DATE);
 export const SCHEDULE_MONTH_ONE = makeScheduleMonth(SAMPLE_DATE, [SCHEDULE_APPOINTMENT]);
 
+const AVAILABILITY_OFF = { am: false, pm: false } as const;
+/**
+ * `GET /v1/inspectors/me/availability-template` — inside `{ data }`.
+ * inspectorAvailabilityResponseSchema. Neutral default: every day OFF in both the
+ * weekly template and the overrides, so a boot that reads it (the Profile
+ * availability grid) shows an empty template and no spec changes behaviour.
+ */
+export const AVAILABILITY_TEMPLATE_EMPTY = {
+  template: {
+    mon: AVAILABILITY_OFF,
+    tue: AVAILABILITY_OFF,
+    wed: AVAILABILITY_OFF,
+    thu: AVAILABILITY_OFF,
+    fri: AVAILABILITY_OFF,
+    sat: AVAILABILITY_OFF,
+    sun: AVAILABILITY_OFF,
+  },
+  overrides: {
+    mon: AVAILABILITY_OFF,
+    tue: AVAILABILITY_OFF,
+    wed: AVAILABILITY_OFF,
+    thu: AVAILABILITY_OFF,
+    fri: AVAILABILITY_OFF,
+    sat: AVAILABILITY_OFF,
+    sun: AVAILABILITY_OFF,
+  },
+} as const;
+
+/**
+ * `GET /v1/auth/sessions` payload — inside `{ data }`, a `Session[]`. The shared
+ * package exports no sessions Zod schema (the shape lives in the generated
+ * api-types path), so it is mirrored and strict-parse-pinned in
+ * `src/__tests__/e2e-fixtures.test.ts`. Neutral default = no active sessions, so
+ * the Profile account sessions list shows empty and no spec changes behaviour.
+ */
+export const AUTH_SESSIONS_EMPTY: ReadonlyArray<{
+  id: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  lastActiveAt: string;
+  createdAt: string;
+  isCurrent: boolean;
+}> = [];
+
 /** Item of `GET /v1/marketplace/offers` (`{ data, pagination }`). marketplaceOfferResponseSchema. */
 export const OFFER = {
   groupId: fixtureUuid(50),
