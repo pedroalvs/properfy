@@ -15,6 +15,7 @@ import {
   propertyIssueResponseSchema,
   presignPropertyFileUploadResponseSchema,
   cantDoResponseSchema,
+  inspectorAvailabilityResponseSchema,
 } from '@properfy/shared';
 import {
   INSPECTOR_ME,
@@ -35,6 +36,7 @@ import {
   PROPERTY_ISSUES_WITH_ONE,
   PRESIGN_RESULT,
   CANT_DO_RESULT,
+  AVAILABILITY_TEMPLATE_EMPTY,
 } from '../../tests/e2e/support/fixtures';
 
 /**
@@ -120,6 +122,10 @@ describe('E2E fixtures match the shared response contracts', () => {
     expect(() => propertyIssueResponseSchema.strict().parse(PROPERTY_ISSUE_WITH_PHOTO)).not.toThrow();
     expect(() => presignPropertyFileUploadResponseSchema.strict().parse(PRESIGN_RESULT)).not.toThrow();
     expect(() => cantDoResponseSchema.strict().parse(CANT_DO_RESULT)).not.toThrow();
+  });
+
+  it('AVAILABILITY_TEMPLATE_EMPTY satisfies inspectorAvailabilityResponseSchema (strict)', () => {
+    expect(() => inspectorAvailabilityResponseSchema.strict().parse(AVAILABILITY_TEMPLATE_EMPTY)).not.toThrow();
   });
 
   it('LOGIN_401 matches the error envelope and carries AUTH_INVALID_CREDENTIALS', () => {

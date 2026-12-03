@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { blockExternal, blockUnmockedApi, stubJson, stubJsonPrefix } from './api';
-import { DAY_PLAN_TODAY, INSPECTOR_ME, PROPERTY_FILES_EMPTY, PROPERTY_ISSUES_EMPTY } from './fixtures';
+import {
+  AVAILABILITY_TEMPLATE_EMPTY,
+  DAY_PLAN_TODAY,
+  INSPECTOR_ME,
+  PROPERTY_FILES_EMPTY,
+  PROPERTY_ISSUES_EMPTY,
+} from './fixtures';
 
 export { INSPECTOR_ME };
 
@@ -40,12 +46,18 @@ export { INSPECTOR_ME };
  *     (ProfilePage), which fetches the program on every Profile load. Returned
  *     DIRECTLY (no `{ data }` envelope). Default = an empty program; a spec that
  *     exercises Challenges content overrides it (last route wins).
+ *   - `GET /v1/inspectors/me/availability-template` — the Profile availability grid
+ *     (`useInspectorAvailabilityTemplate`) reads it, fetched on boot once the user is
+ *     known. Default = an empty template (`AVAILABILITY_TEMPLATE_EMPTY`, every day OFF
+ *     in template + overrides) so nothing changes and specs stay quiet; a spec that
+ *     exercises availability overrides it (last route wins).
  */
 export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status?: number }> = [
   { path: '/v1/me', body: INSPECTOR_ME },
   { path: '/v1/inspectors/me/app-state', body: null, status: 204 },
   { path: '/v1/property-files', body: { data: PROPERTY_FILES_EMPTY } },
   { path: '/v1/property-issues', body: { data: PROPERTY_ISSUES_EMPTY } },
+  { path: '/v1/inspectors/me/availability-template', body: { data: AVAILABILITY_TEMPLATE_EMPTY } },
   {
     path: '/v1/inspectors/me',
     body: {
