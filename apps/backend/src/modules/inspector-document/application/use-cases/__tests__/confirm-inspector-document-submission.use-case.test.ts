@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { Prisma } from '@prisma/client';
 import { fileTypeFromBuffer } from 'file-type';
 import type { AuthContext } from '@properfy/shared';
 import { AuthorizationService } from '../../../../../shared/domain/authorization.service';
@@ -6,6 +7,7 @@ import { ConfirmInspectorDocumentSubmissionUseCase } from '../confirm-inspector-
 import {
   InspectorDocumentContentMismatchError,
   InspectorDocumentObjectNotFoundError,
+  InspectorDocumentPendingConflictError,
   InspectorDocumentSubmissionNotFoundError,
   InspectorDocumentTooLargeError,
 } from '../../../domain/inspector-document.errors';
@@ -175,5 +177,39 @@ describe('ConfirmInspectorDocumentSubmissionUseCase', () => {
       'inspector-documents/insp-1/insurance/sub-OLD.pdf',
     );
     expect(repo.markConfirmed).toHaveBeenCalled();
+  });
+
+  it('O1: a concurrent confirm hitting the D7 unique index (P2002) becomes a 409, not a 500', async () => {
+    const { useCase, repo, storage } = makeDeps();
+    repo.findById.mockResolvedValue(pendingRecord());
+    repo.markConfirmed.mockRejectedValue(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+
+    const error = await useCase
+      .execute({ actor: INSP, submissionId: 'sub-1' })
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(InspectorDocumentPendingConflictError);
+    expect((error as InspectorDocumentPendingConflictError).code).toBe(
+      'INSPECTOR_DOCUMENT_PENDING_CONFLICT',
+    );
+    // The transaction rolled back, so the deferred superseded-object delete never fires.
+    expect(storage.deleteObject).not.toHaveBeenCalled();
+  });
+
+  it('does not mask a non-P2002 database error (still surfaces as a 500)', async () => {
+    const { useCase, repo } = makeDeps();
+    repo.findById.mockResolvedValue(pendingRecord());
+    const boom = new Prisma.PrismaClientKnownRequestError('deadlock', {
+      code: 'P2034',
+      clientVersion: 'test',
+    });
+    repo.markConfirmed.mockRejectedValue(boom);
+
+    await expect(useCase.execute({ actor: INSP, submissionId: 'sub-1' })).rejects.toBe(boom);
   });
 });

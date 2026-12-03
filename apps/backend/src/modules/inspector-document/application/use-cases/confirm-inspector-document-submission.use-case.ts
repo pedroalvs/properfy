@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { fileTypeFromBuffer } from 'file-type';
 import type {
   AuthContext,
@@ -21,6 +21,7 @@ import type { IInspectorDocumentSubmissionRepository } from '../../domain/inspec
 import {
   InspectorDocumentContentMismatchError,
   InspectorDocumentObjectNotFoundError,
+  InspectorDocumentPendingConflictError,
   InspectorDocumentSubmissionNotFoundError,
   InspectorDocumentTooLargeError,
 } from '../../domain/inspector-document.errors';
@@ -128,11 +129,22 @@ export class ConfirmInspectorDocumentSubmissionUseCase {
         });
       }
 
-      const confirmed = await this.repo.markConfirmed(
-        submissionId,
-        { sizeBytes: head.sizeBytes, confirmedAt: now },
-        tx,
-      );
+      let confirmed;
+      try {
+        confirmed = await this.repo.markConfirmed(
+          submissionId,
+          { sizeBytes: head.sizeBytes, confirmedAt: now },
+          tx,
+        );
+      } catch (err) {
+        // O1: a concurrent confirm of another freshly-presigned submission of the
+        // same type won the D7 partial-unique index. Surface a clean 409 (the tx
+        // rolls back, so the deferred object delete never runs) rather than a 500.
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new InspectorDocumentPendingConflictError();
+        }
+        throw err;
+      }
 
       defer(async () => {
         this.audit.log({
