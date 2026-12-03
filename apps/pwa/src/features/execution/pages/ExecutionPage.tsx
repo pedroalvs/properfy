@@ -22,6 +22,7 @@ import { nextStopAfter, isLastActiveStop } from '@/features/day-plan/lib/day-pla
 import { useSnackbar } from '@/hooks/useSnackbar';
 import { isPastScheduledEnd } from '../lib/isPastScheduledEnd';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
+import { useScreenWakeLock } from '@/hooks/useScreenWakeLock';
 import { getErrorMessage } from '@/lib/api-error';
 import type { CapturedLocation } from '../types';
 
@@ -81,6 +82,11 @@ export function ExecutionPage() {
   const isInProgress =
     state.phase === 'IN_PROGRESS' || state.phase === 'FINISHING' || state.phase === 'SUBMITTING';
   const blocker = useBlocker(isInProgress && !exiting);
+
+  // Keep the screen awake between check-in and check-out so it does not sleep while
+  // the inspector works the job (C5 #35). Released on check-out/unmount/hidden and
+  // re-acquired on visibility; a graceful no-op where the API is unavailable.
+  useScreenWakeLock(isInProgress);
 
   // Leave once the "Can't do" cleanup has released the blocker (runs after the
   // re-render where `exiting` is true, so React Router does not block it).

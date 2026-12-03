@@ -4,6 +4,7 @@ import { KeyRound, MapPin, MessageSquareText } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { formatWallTimeRange, formatInstantTime, type DayPlanStop } from '@properfy/shared';
 import { Badge } from '@/components/ui/Badge';
+import { SyncStatusChip } from '@/features/execution/components/SyncStatusChip';
 import { detailNavState } from '@/lib/detail-nav';
 import { formatDriveDuration, formatDistance } from '../lib/format-route';
 import { NavigateButton } from './NavigateButton';
@@ -128,9 +129,12 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
     >
       <Link to={detailHref} state={detailNavState('today')} className="block p-4 text-left">
         <div className="flex items-center justify-between gap-2">
-          <span id={labelId} className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            {label}
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span id={labelId} className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              {label}
+            </span>
+            <SyncStatusChip appointmentId={stop.appointmentId} className="shrink-0" />
+          </div>
           {status && <span className="shrink-0 text-sm font-semibold text-foreground">{status}</span>}
         </div>
         <p className="mt-1 text-base font-bold leading-5 text-foreground">{stop.propertyAddress}</p>
