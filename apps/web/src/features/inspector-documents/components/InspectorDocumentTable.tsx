@@ -43,8 +43,8 @@ export function InspectorDocumentTable({
         />
       ),
     },
-    // Declared expiry is a civil date — rendered in the platform timezone via the
-    // shared dd/mm/yyyy helper, never the browser locale.
+    // Declared expiry is a civil date — rendered dd/mm/yyyy via the shared helper
+    // (timezone/locale-independent), never reinterpreted through the browser locale.
     {
       key: 'declaredExpiresAt',
       label: 'Declared expiry',
