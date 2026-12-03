@@ -36,8 +36,22 @@ vi.mock('@/features/field-events/components/LateNoticeSheet', () => ({
 }));
 
 vi.mock('@/components/shell/TopBar', () => ({
-  TopBar: ({ title, backHideOnWide }: { title: string; backHideOnWide?: boolean }) => (
-    <div data-testid="topbar" data-back-hide-on-wide={backHideOnWide ? 'true' : 'false'}>{title}</div>
+  TopBar: ({
+    title,
+    backHideOnWide,
+    backTo,
+  }: {
+    title: string;
+    backHideOnWide?: boolean;
+    backTo?: string;
+  }) => (
+    <div
+      data-testid="topbar"
+      data-back-hide-on-wide={backHideOnWide ? 'true' : 'false'}
+      data-back-to={backTo}
+    >
+      {title}
+    </div>
   ),
 }));
 
@@ -74,9 +88,11 @@ vi.mock('../../components/StartInspectionButton', () => ({
   ),
 }));
 
-function renderPage() {
+type Entry = string | { pathname: string; state?: { from: string } };
+
+function renderPage(entry: Entry = '/schedule/apt-1') {
   return render(
-    <MemoryRouter initialEntries={['/schedule/apt-1']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/schedule/:appointmentId" element={<AppointmentDetailPage />} />
       </Routes>
@@ -165,6 +181,23 @@ describe('AppointmentDetailPage', () => {
     expect(ctaWrapper.className).toContain('md:sticky');
     expect(ctaWrapper.className).toContain('md:bottom-0');
     expect(ctaWrapper.className).toContain('md:bg-background');
+  });
+
+  describe('tab-aware back fallback (C4 #19)', () => {
+    it('sets backTo to the Today tab when opened from Today', () => {
+      renderPage({ pathname: '/schedule/apt-1', state: { from: 'today' } });
+      expect(screen.getByTestId('topbar')).toHaveAttribute('data-back-to', '/today');
+    });
+
+    it('sets backTo to the Schedule tab when opened from Schedule', () => {
+      renderPage({ pathname: '/schedule/apt-1', state: { from: 'schedule' } });
+      expect(screen.getByTestId('topbar')).toHaveAttribute('data-back-to', '/schedule');
+    });
+
+    it('falls back to the Schedule list on a deep link with no origin state', () => {
+      renderPage('/schedule/apt-1');
+      expect(screen.getByTestId('topbar')).toHaveAttribute('data-back-to', '/schedule');
+    });
   });
 
   it('shows resume CTA when there is local execution in progress', () => {

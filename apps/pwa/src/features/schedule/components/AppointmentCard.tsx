@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { RentalTenantConfirmationBadge } from './RentalTenantConfirmationBadge';
 import { AppointmentCardActions } from './AppointmentCardActions';
 import { FLOW_TYPE_MAP, PILL_TONE_CLASS } from '@/lib/status-colors';
+import { detailNavState } from '@/lib/detail-nav';
 import type { InspectorAppointment } from '../types';
 import { formatTimeWindow, isScheduleRisk } from '../lib/time-slot';
 
@@ -81,7 +82,7 @@ export const AppointmentCard = memo(function AppointmentCard({ appointment, toda
     >
       <button
         type="button"
-        onClick={() => navigate(`/schedule/${appointment.id}`)}
+        onClick={() => navigate(`/schedule/${appointment.id}`, { state: detailNavState('schedule') })}
         className="block w-full text-left"
         data-testid={`appointment-card-${appointment.id}`}
       >

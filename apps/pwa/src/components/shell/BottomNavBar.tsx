@@ -1,8 +1,9 @@
 import type { ComponentType } from 'react';
-import { Link, useMatch } from 'react-router-dom';
+import { Link, useLocation, useMatch } from 'react-router-dom';
 import { House, Ellipsis } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { useUnreadNoticeCount } from '@/features/announcements/hooks/useUnreadNoticeCount';
+import { readDetailOrigin } from '@/lib/detail-nav';
 
 type NavIconProps = {
   size?: number | string;
@@ -74,13 +75,22 @@ export function BottomNavBar() {
 
   // More owns the whole profile + earnings hub, so it stays active across both
   // (Earnings lives inside More). `/foo/*` matches the base and its descendants.
-  // Every useMatch runs unconditionally (rules of hooks); combine after.
-  const todayActive = useMatch('/today/*') !== null;
-  const scheduleActive = useMatch('/schedule/*') !== null;
-  const offersActive = useMatch('/marketplace/*') !== null;
-  const profileActive = useMatch('/profile/*') !== null;
-  const earningsActive = useMatch('/earnings/*') !== null;
-  const moreActive = profileActive || earningsActive;
+  // The shared detail route (/schedule/:appointmentId, C4 #19) is opened from
+  // several tabs, so on it we prefer the origin tab passed in nav state and fall
+  // back to the URL only when it is absent (deep link / cold load). Every useMatch
+  // runs unconditionally (rules of hooks); combine after.
+  const location = useLocation();
+  const onSharedDetail = useMatch('/schedule/:appointmentId') !== null;
+  const origin = onSharedDetail ? readDetailOrigin(location.state) : null;
+  const urlToday = useMatch('/today/*') !== null;
+  const urlSchedule = useMatch('/schedule/*') !== null;
+  const urlOffers = useMatch('/marketplace/*') !== null;
+  const urlProfile = useMatch('/profile/*') !== null;
+  const urlEarnings = useMatch('/earnings/*') !== null;
+  const todayActive = origin ? origin === 'today' : urlToday;
+  const scheduleActive = origin ? origin === 'schedule' : urlSchedule;
+  const offersActive = origin ? origin === 'offers' : urlOffers;
+  const moreActive = origin ? origin === 'more' : urlProfile || urlEarnings;
 
   const navItems: NavItem[] = [
     { to: '/today', icon: House, label: 'Today', active: todayActive },

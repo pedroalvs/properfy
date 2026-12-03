@@ -235,6 +235,7 @@ day-plan route map (`features/day-plan/components/RouteMapView.tsx`) consume it 
   - **Schedule** → `/schedule`
   - **Offers** → `/marketplace`
   - **More** → `/profile` (the existing profile hub, URLs unchanged; active across `/profile/*` and `/earnings/*` — Earnings lives inside More). The unread-announcements badge is on More.
+- **Tab-aware shared detail (C4 #19, light).** The appointment detail route is **shared** (`/schedule/:appointmentId`), opened from Today (`StopCard`), Schedule (`AppointmentCard`) and the route map chip. The opener passes its origin tab in React Router nav **state** via `detailNavState(origin)` (`src/lib/detail-nav.ts`, origins `today`/`schedule`/`offers`/`more`). On that detail route `BottomNavBar` lights the **origin** tab from the state (`readDetailOrigin`), so opening a job from Today no longer lights Schedule; with no state (deep link / cold load) it falls back to the URL match. `AppointmentDetailPage` likewise derives its `TopBar backTo` from the origin (`originToPath`, default `/schedule`), so `useGoBack`'s cold-load fallback returns to the right tab (a normal in-app back still just pops history). No new per-tab routes; only the nav state + those two reads. Front-only.
 - **Top bar** (`TopBar`) with contextual title/actions and connection status
 - No sidebar (mobile-first)
 - Login and the index/`*` fallback land on `/today`.
