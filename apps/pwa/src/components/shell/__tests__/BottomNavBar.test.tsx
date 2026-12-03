@@ -36,10 +36,10 @@ describe('BottomNavBar', () => {
     }
   });
 
-  it('renders the labels Today / Schedule / Offers / More', () => {
+  it('renders the labels Today / Jobs / Offers / More', () => {
     renderWithProviders(<BottomNavBar />);
     expect(screen.getByText('Today')).toBeInTheDocument();
-    expect(screen.getByText('Schedule')).toBeInTheDocument();
+    expect(screen.getByText('Jobs')).toBeInTheDocument();
     expect(screen.getByText('Offers')).toBeInTheDocument();
     expect(screen.getByText('More')).toBeInTheDocument();
   });

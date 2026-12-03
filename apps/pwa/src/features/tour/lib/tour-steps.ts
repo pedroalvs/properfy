@@ -58,7 +58,7 @@ export const TARGET_STEPS: readonly TourStep[] = [
     id: 'schedule',
     kind: 'target',
     anchor: 'nav-schedule',
-    title: 'Schedule',
+    title: 'Jobs',
     body: 'All your upcoming jobs, day by day, and your history.',
   },
   {

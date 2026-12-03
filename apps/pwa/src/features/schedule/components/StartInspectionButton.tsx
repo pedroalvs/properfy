@@ -56,7 +56,7 @@ export function StartInspectionButton({
   }, [resume, updateState]);
 
   const { enabled, label, sublabel } = resume
-    ? { enabled: true, label: 'Resume Inspection', sublabel: 'Continue where you left off' }
+    ? { enabled: true, label: 'Resume check-out', sublabel: 'Continue where you left off' }
     : gateState;
 
   return (

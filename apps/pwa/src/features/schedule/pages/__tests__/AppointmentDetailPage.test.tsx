@@ -95,7 +95,7 @@ vi.mock('../../components/KeyDetailsSection', () => ({
 
 vi.mock('../../components/StartInspectionButton', () => ({
   StartInspectionButton: ({ resume }: { resume?: boolean }) => (
-    <div data-testid="start-inspection-cta">{resume ? 'Resume Inspection' : 'Check in'}</div>
+    <div data-testid="start-inspection-cta">{resume ? 'Resume check-out' : 'Check in'}</div>
   ),
 }));
 
@@ -233,7 +233,7 @@ describe('AppointmentDetailPage', () => {
 
     renderPage();
 
-    expect(screen.getByTestId('start-inspection-cta')).toHaveTextContent('Resume Inspection');
+    expect(screen.getByTestId('start-inspection-cta')).toHaveTextContent('Resume check-out');
   });
 
   it('shows overdue banner when appointment is overdue', () => {

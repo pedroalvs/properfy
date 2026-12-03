@@ -35,10 +35,11 @@ describe('RentalTenantConfirmationBanner', () => {
     expect(banner.className).toContain('bg-success/8');
   });
 
-  it('applies error styling for unavailable', () => {
+  it('applies amber (warning) styling for unavailable, distinct from the red no-response (#10)', () => {
     render(<RentalTenantConfirmationBanner status={RentalTenantConfirmationStatus.UNAVAILABLE} />);
     const banner = screen.getByTestId('tenant-confirmation-banner');
-    expect(banner.className).toContain('bg-destructive/8');
+    expect(banner.className).toContain('bg-warning/8');
+    expect(banner.className).not.toContain('bg-destructive/8');
   });
 
   it('applies strong (not muted) styling for no response (#10)', () => {

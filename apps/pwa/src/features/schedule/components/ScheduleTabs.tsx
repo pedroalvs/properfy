@@ -19,7 +19,7 @@ export function ScheduleTabs({ value, onChange }: ScheduleTabsProps) {
       options={TABS}
       onChange={onChange}
       className="mx-4 my-2"
-      aria-label="Schedule view"
+      aria-label="Jobs view"
     />
   );
 }

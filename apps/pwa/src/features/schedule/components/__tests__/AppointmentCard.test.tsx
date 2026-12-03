@@ -365,10 +365,11 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
     expect(screen.queryByTestId('t1-warning')).not.toBeInTheDocument();
   });
 
-  it('renders both negative outcomes on the strong red pill, kept distinct by label (#10)', () => {
-    // NO_RESPONSE was previously a weak gray; the #10 fix promotes it to the
-    // strong red pill. UNAVAILABLE is red too — they stay distinguishable by
-    // label (and icon), not by a separate colour token.
+  it('renders the two negative outcomes with distinct tones, kept distinct by label (#10)', () => {
+    // NO_RESPONSE (silence past the deadline, an unresolved risk) is the strong
+    // red pill (was a weak gray before). UNAVAILABLE (tenant answered they can't
+    // make it) is amber — a distinct tone so the two are not confused, and still
+    // distinguishable from PENDING (also amber) by label + icon.
     const { rerender } = renderWithProviders(
       <AppointmentCard
         appointment={{ ...baseAppointment, rentalTenantConfirmation: RentalTenantConfirmationStatus.NO_RESPONSE }}
@@ -386,7 +387,7 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
       />,
     );
     const unavailable = screen.getByTestId('confirmation-badge');
-    expect(unavailable).toHaveClass('bg-pill-red');
+    expect(unavailable).toHaveClass('bg-pill-amber');
     expect(unavailable).toHaveTextContent('Unavailable');
   });
 });
