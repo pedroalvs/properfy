@@ -188,3 +188,25 @@ describe('filterNavItems — Appointments group', () => {
     expect(labels.indexOf('Appointments')).toBe(labels.indexOf('Map') + 1);
   });
 });
+
+// D-#27: the Inspector-documents review queue lives in the Users group, right after
+// Inspectors (AM/OP only). Presence + relative order by label, never index/count.
+describe('Sidebar — Inspector documents (D-#27)', () => {
+  function usersSubmenu(role: 'AM' | 'OP' | 'CL_ADMIN' | 'CL_USER' | 'INSP') {
+    const group = filterNavItems(NAV_ITEMS, role).find((item) => item.label === 'Users');
+    return group?.submenu?.map((child) => child.label) ?? [];
+  }
+
+  it('shows "Inspector documents" right after "Inspectors" for AM and OP', () => {
+    for (const role of ['AM', 'OP'] as const) {
+      const labels = usersSubmenu(role);
+      expect(labels).toContain('Inspector documents');
+      expect(labels.indexOf('Inspector documents')).toBe(labels.indexOf('Inspectors') + 1);
+    }
+  });
+
+  it('is hidden from agency roles (the Users group itself is AM/OP only)', () => {
+    expect(usersSubmenu('CL_ADMIN')).not.toContain('Inspector documents');
+    expect(usersSubmenu('CL_USER')).not.toContain('Inspector documents');
+  });
+});

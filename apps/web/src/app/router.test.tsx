@@ -87,3 +87,18 @@ describe('inspector-notices route guards', () => {
     },
   );
 });
+
+// Inspector documents (D-#27) — AM/OP reviewers (shared `inspector_document.review`).
+describe('inspector-documents route guards', () => {
+  it.each(['/inspector-documents', '/inspector-documents/11111111-1111-4111-8111-111111111111'])(
+    'guards %s to AM and OP only',
+    (pathname) => {
+      const element = routeElementFor(pathname) as React.ReactElement<{ roles: string[] }>;
+      const roles = element.props.roles;
+      expect(roles).toEqual(expect.arrayContaining(['AM', 'OP']));
+      expect(roles).not.toContain('CL_ADMIN');
+      expect(roles).not.toContain('CL_USER');
+      expect(roles).not.toContain('INSP');
+    },
+  );
+});
