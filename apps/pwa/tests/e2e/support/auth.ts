@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { blockExternal, blockUnmockedApi, stubJson, stubJsonPrefix } from './api';
-import { DAY_PLAN_TODAY, INSPECTOR_ME, PROPERTY_FILES_EMPTY, PROPERTY_ISSUES_EMPTY } from './fixtures';
+import { DAY_PLAN_TODAY, INSPECTOR_ME, PROPERTY_FILES_EMPTY, PROPERTY_ISSUES_EMPTY, SCHEDULE_MONTH_EMPTY } from './fixtures';
 
 export { INSPECTOR_ME };
 
@@ -40,12 +40,18 @@ export { INSPECTOR_ME };
  *     (ProfilePage), which fetches the program on every Profile load. Returned
  *     DIRECTLY (no `{ data }` envelope). Default = an empty program; a spec that
  *     exercises Challenges content overrides it (last route wins).
+ *   - `GET /v1/inspector/schedule/month` — C1 mounts the overdue-jobs line on the
+ *     Today screen (`OverdueJobsLine` → `useScheduleMonth`), which fetches the month
+ *     on every `/today` boot. Default = an empty month (`SCHEDULE_MONTH_EMPTY`, zero
+ *     `overdueAppointments`) so the overdue line renders nothing and today/schedule
+ *     specs stay quiet; the schedule spec overrides it (last route wins).
  */
 export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status?: number }> = [
   { path: '/v1/me', body: INSPECTOR_ME },
   { path: '/v1/inspectors/me/app-state', body: null, status: 204 },
   { path: '/v1/property-files', body: { data: PROPERTY_FILES_EMPTY } },
   { path: '/v1/property-issues', body: { data: PROPERTY_ISSUES_EMPTY } },
+  { path: '/v1/inspector/schedule/month', body: { data: SCHEDULE_MONTH_EMPTY } },
   {
     path: '/v1/inspectors/me',
     body: {
