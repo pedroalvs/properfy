@@ -1,10 +1,11 @@
 import { memo, useId } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ClockAlert, KeyRound } from 'lucide-react';
+import { AlertTriangle, ClockAlert } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { AppointmentStatus, todayInTzDateString } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
 import { Badge } from '@/components/ui/Badge';
+import { AlertBadges } from '@/components/ui/AlertBadges';
 import { RentalTenantConfirmationBadge } from './RentalTenantConfirmationBadge';
 import { AppointmentCardActions } from './AppointmentCardActions';
 import { FLOW_TYPE_MAP, PILL_TONE_CLASS } from '@/lib/status-colors';
@@ -154,17 +155,11 @@ export const AppointmentCard = memo(function AppointmentCard({ appointment, toda
         {/* Address */}
         <p className="mt-1.5 text-sm leading-5 text-muted-foreground">{fullAddress}</p>
 
-        {/* Badges */}
-        {(appointment.keyRequired) && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {appointment.keyRequired && (
-              <Badge tone="gray">
-                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                Key required
-              </Badge>
-            )}
-          </div>
-        )}
+        {/* D-#2 presence-only alert badges (maintenance / key required / key location /
+            restrictions), distinguishable by icon + shape + colour. Driven by the
+            schedule contract's `alerts`; `keyRequired` lives here now (it mirrors the
+            top-level field). Absent alerts (detail-mapped appointment) → nothing. */}
+        <AlertBadges alerts={appointment.alerts ?? {}} className="mt-2" />
       </div>
       </button>
 

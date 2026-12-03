@@ -168,6 +168,42 @@ describe('AppointmentCard — content and structure', () => {
       unmount();
     }
   });
+
+  it('renders the presence-only alert badges from the alerts contract (D-#2)', () => {
+    renderWithProviders(
+      <AppointmentCard
+        appointment={{
+          ...baseAppointment,
+          alerts: { hasOpenIssue: true, keyRequired: true, hasKeyLocation: true, hasRestrictions: true },
+        }}
+        today={TODAY}
+      />,
+    );
+    expect(screen.getByTestId('alert-badge-issue')).toHaveTextContent('Maintenance issue');
+    expect(screen.getByTestId('alert-badge-key-required')).toHaveTextContent('Key required');
+    expect(screen.getByTestId('alert-badge-key-location')).toHaveTextContent('Key location');
+    const restrictions = screen.getByTestId('alert-badge-restrictions');
+    expect(restrictions).toHaveTextContent('Access restrictions');
+    // Presence-only: never the restriction text.
+    expect(restrictions.textContent?.trim()).toBe('Access restrictions');
+  });
+
+  it('shows no alert badges when alerts are all false or absent', () => {
+    const { rerender } = renderWithProviders(
+      <AppointmentCard
+        appointment={{
+          ...baseAppointment,
+          alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
+        }}
+        today={TODAY}
+      />,
+    );
+    expect(screen.queryByTestId('alert-badge-issue')).toBeNull();
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
+    // Absent alerts (e.g. an appointment mapped from the detail endpoint) must not throw.
+    rerender(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
+  });
 });
 
 describe('AppointmentCard — check in / out', () => {

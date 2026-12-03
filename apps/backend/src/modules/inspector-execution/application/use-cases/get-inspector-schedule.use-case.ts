@@ -37,6 +37,17 @@ export interface ScheduleAppointmentItem {
   agencyName: string;
   executionStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'FINISHED';
   isOverdue?: boolean;
+  /**
+   * Presence-only alert flags for the card badges (#2), mirroring the day-plan stop
+   * alerts. `keyRequired` mirrors the top-level field; the rest reuse F10 issues,
+   * `key_location` and scheduling restrictions — never the text.
+   */
+  alerts: {
+    hasOpenIssue: boolean;
+    keyRequired: boolean;
+    hasKeyLocation: boolean;
+    hasRestrictions: boolean;
+  };
 }
 
 export interface ScheduleMonthAppointmentItem extends ScheduleAppointmentItem {
@@ -346,6 +357,12 @@ export class GetInspectorScheduleUseCase {
       agencyName: item.tenantName ?? '',
       executionStatus,
       isOverdue: isOverdue || undefined,
+      alerts: {
+        hasOpenIssue: item.hasOpenIssue ?? false,
+        keyRequired: appt.keyRequired,
+        hasKeyLocation: item.hasKeyLocation ?? false,
+        hasRestrictions: item.hasRestrictions ?? false,
+      },
     };
   }
 

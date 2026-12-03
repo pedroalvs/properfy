@@ -51,6 +51,8 @@ export const SCHEDULE_APPOINTMENT = {
   keyRequired: false,
   meetingLocation: null,
   executionStatus: 'NOT_STARTED',
+  // #2 presence-only alert flags carried by the schedule contract.
+  alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
   agencyName: 'Acme Realty',
   propertyAddress: '123 Collins St',
   suburb: 'Melbourne',

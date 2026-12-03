@@ -24090,6 +24090,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "propertyAddress": {
                                 "type": "string"
                               },
@@ -24124,6 +24148,7 @@
                               "keyRequired",
                               "meetingLocation",
                               "executionStatus",
+                              "alerts",
                               "propertyAddress",
                               "suburb",
                               "serviceTypeName",
@@ -24198,6 +24223,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "propertyAddress": {
                                 "type": "string"
                               },
@@ -24232,6 +24281,7 @@
                               "keyRequired",
                               "meetingLocation",
                               "executionStatus",
+                              "alerts",
                               "propertyAddress",
                               "suburb",
                               "serviceTypeName",
@@ -24399,6 +24449,30 @@
                                   "agencyName": {
                                     "type": "string",
                                     "nullable": true
+                                  },
+                                  "alerts": {
+                                    "type": "object",
+                                    "properties": {
+                                      "hasOpenIssue": {
+                                        "type": "boolean"
+                                      },
+                                      "keyRequired": {
+                                        "type": "boolean"
+                                      },
+                                      "hasKeyLocation": {
+                                        "type": "boolean"
+                                      },
+                                      "hasRestrictions": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "hasOpenIssue",
+                                      "keyRequired",
+                                      "hasKeyLocation",
+                                      "hasRestrictions"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 },
                                 "required": [
@@ -24412,7 +24486,8 @@
                                   "rentalTenantConfirmationStatus",
                                   "keyRequired",
                                   "meetingLocation",
-                                  "executionStatus"
+                                  "executionStatus",
+                                  "alerts"
                                 ],
                                 "additionalProperties": false
                               }
@@ -24499,6 +24574,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "propertyAddress": {
                                 "type": "string"
                               },
@@ -24533,6 +24632,7 @@
                               "keyRequired",
                               "meetingLocation",
                               "executionStatus",
+                              "alerts",
                               "propertyAddress",
                               "suburb",
                               "serviceTypeName",
