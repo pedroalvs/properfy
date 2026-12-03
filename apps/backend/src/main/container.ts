@@ -322,6 +322,20 @@ import { CountUnseenPropertyIssuesUseCase } from '../modules/property-file/appli
 import { PropertyFileRetentionWorker } from '../modules/property-file/infrastructure/workers/property-file-retention.worker';
 import type { PropertyFileRouteContainer } from '../modules/property-file/interfaces/property-file.routes';
 import type { PropertyIssueRouteContainer } from '../modules/property-file/interfaces/property-issue.routes';
+// Inspector document submission (D-#27)
+import { PrismaInspectorDocumentSubmissionRepository } from '../modules/inspector-document/infrastructure/prisma-inspector-document-submission.repository';
+import { PrismaInspectorDocumentExpiryReminderRepository } from '../modules/inspector-document/infrastructure/prisma-inspector-document-expiry-reminder.repository';
+import { PrismaInspectorVerifiedExpiryReader } from '../modules/inspector-document/infrastructure/prisma-inspector-verified-expiry.reader';
+import { InspectorDocumentObjectRetentionService } from '../modules/inspector-document/application/services/inspector-document-object-retention.service';
+import { PresignInspectorDocumentUseCase } from '../modules/inspector-document/application/use-cases/presign-inspector-document.use-case';
+import { ConfirmInspectorDocumentSubmissionUseCase } from '../modules/inspector-document/application/use-cases/confirm-inspector-document-submission.use-case';
+import { ListMyInspectorDocumentSubmissionsUseCase } from '../modules/inspector-document/application/use-cases/list-my-inspector-document-submissions.use-case';
+import { ListInspectorDocumentReviewQueueUseCase } from '../modules/inspector-document/application/use-cases/list-inspector-document-review-queue.use-case';
+import { GetInspectorDocumentSubmissionUseCase } from '../modules/inspector-document/application/use-cases/get-inspector-document-submission.use-case';
+import { ApproveInspectorDocumentSubmissionUseCase } from '../modules/inspector-document/application/use-cases/approve-inspector-document-submission.use-case';
+import { RejectInspectorDocumentSubmissionUseCase } from '../modules/inspector-document/application/use-cases/reject-inspector-document-submission.use-case';
+import { InspectorDocumentExpiryReminderWorker } from '../modules/inspector-document/infrastructure/workers/inspector-document-expiry-reminder.worker';
+import type { InspectorDocumentRouteContainer } from '../modules/inspector-document/interfaces/inspector-document.routes';
 import { GetLiveDayUseCase } from '../modules/live-day/application/use-cases/get-live-day.use-case';
 import { GetLockedTimeUseCase } from '../modules/live-day/application/use-cases/get-locked-time.use-case';
 import { PrismaLiveDayReadRepository } from '../modules/live-day/infrastructure/prisma-live-day.read-repository';
@@ -658,6 +672,7 @@ export interface AppContainer {
   };
   propertyFile: PropertyFileRouteContainer;
   propertyIssue: PropertyIssueRouteContainer;
+  inspectorDocument: InspectorDocumentRouteContainer;
   liveDay: LiveDayRouteContainer;
   platformSettings: PlatformSettingsRouteContainer;
   billing: BillingRouteContainer;
@@ -675,6 +690,7 @@ export interface AppContainer {
   keyExpiryCheckWorker: KeyExpiryCheckWorker;
   expireFilesWorker: ExpireFilesWorker;
   propertyFileRetentionWorker: PropertyFileRetentionWorker;
+  inspectorDocumentExpiryReminderWorker: InspectorDocumentExpiryReminderWorker;
   processReportJobUseCase: ProcessReportJobUseCase;
   appointmentImportCommitWorker: AppointmentImportCommitWorker;
   sweepAbandonedAppointmentImportsWorker: SweepAbandonedAppointmentImportsWorker;
@@ -1278,8 +1294,45 @@ export function createContainer(logger: Logger): AppContainer {
   const countUnseenPropertyIssuesUseCase = new CountUnseenPropertyIssuesUseCase(
     propertyIssueRepo, authorizationService,
   );
+  // ── Inspector document submission (D-#27, platform-scoped) ─────────────────
+  const inspectorDocumentClock = new SystemClock();
+  const inspectorDocumentSubmissionRepo = new PrismaInspectorDocumentSubmissionRepository(prisma);
+  const inspectorDocumentExpiryReminderRepo = new PrismaInspectorDocumentExpiryReminderRepository(prisma);
+  const inspectorVerifiedExpiryReader = new PrismaInspectorVerifiedExpiryReader(prisma);
+  const inspectorDocumentObjectRetentionService = new InspectorDocumentObjectRetentionService(
+    inspectorDocumentSubmissionRepo, storageService, logger,
+  );
+  const presignInspectorDocumentUseCase = new PresignInspectorDocumentUseCase(
+    inspectorDocumentSubmissionRepo, storageService, authorizationService, auditService, inspectorDocumentClock,
+  );
+  const confirmInspectorDocumentSubmissionUseCase = new ConfirmInspectorDocumentSubmissionUseCase(
+    prisma, inspectorDocumentSubmissionRepo, storageService, authorizationService, auditService, inspectorDocumentClock, logger,
+  );
+  const listMyInspectorDocumentSubmissionsUseCase = new ListMyInspectorDocumentSubmissionsUseCase(
+    inspectorDocumentSubmissionRepo, authorizationService,
+  );
+  const listInspectorDocumentReviewQueueUseCase = new ListInspectorDocumentReviewQueueUseCase(
+    inspectorDocumentSubmissionRepo, authorizationService,
+  );
+  const getInspectorDocumentSubmissionUseCase = new GetInspectorDocumentSubmissionUseCase(
+    inspectorDocumentSubmissionRepo, storageService, authorizationService,
+  );
+  const approveInspectorDocumentSubmissionUseCase = new ApproveInspectorDocumentSubmissionUseCase(
+    prisma, inspectorDocumentSubmissionRepo, inspectorRepo, authorizationService, auditService,
+    publishSystemInspectorNoticeUseCase, inspectorDocumentClock, logger,
+  );
+  const rejectInspectorDocumentSubmissionUseCase = new RejectInspectorDocumentSubmissionUseCase(
+    prisma, inspectorDocumentSubmissionRepo, authorizationService, auditService,
+    publishSystemInspectorNoticeUseCase, inspectorDocumentClock, logger,
+  );
+  const inspectorDocumentExpiryReminderWorker = new InspectorDocumentExpiryReminderWorker(
+    inspectorVerifiedExpiryReader, inspectorDocumentSubmissionRepo, inspectorDocumentExpiryReminderRepo,
+    auditService, publishSystemInspectorNoticeUseCase, inspectorDocumentClock, logger,
+  );
+
   const propertyFileRetentionWorker = new PropertyFileRetentionWorker(
     propertyFileRepo, storageService, platformSettingsService, auditService, logger, propertyFileClock,
+    inspectorDocumentObjectRetentionService,
   );
 
   // Rental-tenant portal issue reporting (F10-4): token-scoped presign/confirm/
@@ -2489,6 +2542,17 @@ export function createContainer(logger: Logger): AppContainer {
       jwtService,
       tenantRepo,
     },
+    inspectorDocument: {
+      presignInspectorDocumentUseCase,
+      confirmInspectorDocumentSubmissionUseCase,
+      listMyInspectorDocumentSubmissionsUseCase,
+      listInspectorDocumentReviewQueueUseCase,
+      getInspectorDocumentSubmissionUseCase,
+      approveInspectorDocumentSubmissionUseCase,
+      rejectInspectorDocumentSubmissionUseCase,
+      jwtService,
+      tenantRepo,
+    },
     liveDay: {
       getLiveDayUseCase,
       getLockedTimeUseCase,
@@ -2645,6 +2709,7 @@ export function createContainer(logger: Logger): AppContainer {
     keyExpiryCheckWorker,
     expireFilesWorker,
     propertyFileRetentionWorker,
+    inspectorDocumentExpiryReminderWorker,
     processReportJobUseCase,
     geocodeWorker,
     geocodeRetryWorker,

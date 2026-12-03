@@ -196,6 +196,31 @@ export const DEFAULT_INSPECTOR_PROGRAM: InspectorProgramSetting = {
 export const offerExpirySettingSchema = z.object({ enabled: z.boolean() });
 export type OfferExpirySetting = z.infer<typeof offerExpirySettingSchema>;
 
+/**
+ * Inspector document retention (D-#27 D8 — Pedro ratified RETAIN prior verified
+ * files for compliance, diverging from the lean default). APPROVED submissions
+ * are the compliance history: their stored file is NEVER purged while
+ * `keepApprovedForever` is true (the compliance-safe default) or within
+ * `approvedRetentionYears`. Only unconfirmed/superseded/rejected objects are
+ * ever cleaned up — never an APPROVED file inside the retention window.
+ */
+export const inspectorDocumentRetentionSettingSchema = z
+  .object({
+    keepApprovedForever: z.boolean(),
+    approvedRetentionYears: z.number().int().min(1).max(50).nullable(),
+  })
+  .refine((v) => v.keepApprovedForever || v.approvedRetentionYears !== null, {
+    message: 'Set a retention period or keep approved files forever',
+    path: ['approvedRetentionYears'],
+  });
+export type InspectorDocumentRetentionSetting = z.infer<
+  typeof inspectorDocumentRetentionSettingSchema
+>;
+export const DEFAULT_INSPECTOR_DOCUMENT_RETENTION: InspectorDocumentRetentionSetting = {
+  keepApprovedForever: true,
+  approvedRetentionYears: null,
+};
+
 export const PLATFORM_SETTINGS_REGISTRY = {
   fieldEvents: {
     schema: fieldEventsSettingSchema,
@@ -249,6 +274,11 @@ export const PLATFORM_SETTINGS_REGISTRY = {
     schema: offerExpirySettingSchema,
     defaults: { enabled: false },
     section: 'Marketplace offers',
+  },
+  inspectorDocumentRetention: {
+    schema: inspectorDocumentRetentionSettingSchema,
+    defaults: DEFAULT_INSPECTOR_DOCUMENT_RETENTION,
+    section: 'Inspector documents',
   },
 } as const satisfies Record<string, { schema: z.ZodTypeAny; defaults: unknown; section: string }>;
 

@@ -122,7 +122,8 @@ describe('registerWorkers', () => {
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // evaluateTenantEtaUseCase
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // sweepTenantEtaDelaysUseCase
       { get: vi.fn().mockResolvedValue({ enabled: false, channelMode: 'BOTH', morningHour: 7, morningCutoffHour: 9, delayThresholdMinutes: 20, smsBudgetSharePercent: 80 }) } as any, // tenantEtaSettingsReader
-      { execute: vi.fn().mockResolvedValue({ deletedPurged: 0, activePurged: 0, orphansPurged: 0 }) } as any, // propertyFileRetentionWorker
+      { execute: vi.fn().mockResolvedValue({ deletedPurged: 0, activePurged: 0, orphansPurged: 0, inspectorDocumentOrphansPurged: 0 }) } as any, // propertyFileRetentionWorker
+      { execute: vi.fn().mockResolvedValue({ remindersSent: 0, lapsesSignalled: 0 }) } as any, // inspectorDocumentExpiryReminderWorker
       { execute: vi.fn().mockResolvedValue({ snapshotDate: '2026-12-02', inspectors: 0, scored: 0, insufficient: 0, durationMs: 1 }) } as any, // computeReliabilitySnapshotsUseCase
       { execute: vi.fn().mockResolvedValue('UP_TO_DATE') } as any, // ensureTodaySnapshotUseCase (+ startup backfill)
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // runInspectorProgramDailyUseCase
@@ -137,7 +138,8 @@ describe('registerWorkers', () => {
   it('registers all workers and schedules', async () => {
     await callRegister();
 
-    expect(mockWork).toHaveBeenCalledTimes(33);
+    expect(mockWork).toHaveBeenCalledTimes(34);
+    expect(mockWork).toHaveBeenCalledWith('inspector-document.expiry-reminder', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('inspector-program.daily', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('day-plan.publish', { teamSize: 1, teamConcurrency: 1 }, expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('tenant-eta.morning', expect.any(Function));
@@ -169,7 +171,7 @@ describe('registerWorkers', () => {
     expect(mockWork).toHaveBeenCalledWith('reliability.ensure-today', expect.any(Function));
     // All recurring jobs are anchored to the platform timezone (Sydney).
     const sydneyTz = { tz: 'Australia/Sydney' };
-    expect(mockSchedule).toHaveBeenCalledTimes(26);
+    expect(mockSchedule).toHaveBeenCalledTimes(27);
     expect(mockSchedule).toHaveBeenCalledWith('inspector-program.daily', '45 4 * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('day-plan.publish', '30 * * * *', {}, expect.objectContaining(sydneyTz));
     expect(mockSchedule).toHaveBeenCalledWith('tenant-eta.morning', '0 * * * *', {}, sydneyTz);

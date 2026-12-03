@@ -12409,7 +12409,10 @@
                                     "PERFORMANCE_MESSAGE",
                                     "APPOINTMENT_AUTO_REJECTED",
                                     "TENANT_CONFIRMED",
-                                    "TENANT_CANCELLED"
+                                    "TENANT_CANCELLED",
+                                    "INSPECTOR_DOCUMENT_APPROVED",
+                                    "INSPECTOR_DOCUMENT_REJECTED",
+                                    "INSPECTOR_DOCUMENT_EXPIRING"
                                   ]
                                 }
                               },
@@ -12645,7 +12648,10 @@
                                       "PERFORMANCE_MESSAGE",
                                       "APPOINTMENT_AUTO_REJECTED",
                                       "TENANT_CONFIRMED",
-                                      "TENANT_CANCELLED"
+                                      "TENANT_CANCELLED",
+                                      "INSPECTOR_DOCUMENT_APPROVED",
+                                      "INSPECTOR_DOCUMENT_REJECTED",
+                                      "INSPECTOR_DOCUMENT_EXPIRING"
                                     ]
                                   }
                                 },
@@ -12860,7 +12866,10 @@
                                     "PERFORMANCE_MESSAGE",
                                     "APPOINTMENT_AUTO_REJECTED",
                                     "TENANT_CONFIRMED",
-                                    "TENANT_CANCELLED"
+                                    "TENANT_CANCELLED",
+                                    "INSPECTOR_DOCUMENT_APPROVED",
+                                    "INSPECTOR_DOCUMENT_REJECTED",
+                                    "INSPECTOR_DOCUMENT_EXPIRING"
                                   ]
                                 }
                               },
@@ -13086,7 +13095,10 @@
                                     "PERFORMANCE_MESSAGE",
                                     "APPOINTMENT_AUTO_REJECTED",
                                     "TENANT_CONFIRMED",
-                                    "TENANT_CANCELLED"
+                                    "TENANT_CANCELLED",
+                                    "INSPECTOR_DOCUMENT_APPROVED",
+                                    "INSPECTOR_DOCUMENT_REJECTED",
+                                    "INSPECTOR_DOCUMENT_EXPIRING"
                                   ]
                                 }
                               },
@@ -31621,6 +31633,792 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/inspectors/me/documents/presign": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "documentType": {
+                    "type": "string",
+                    "enum": [
+                      "INSURANCE",
+                      "POLICE_CHECK"
+                    ]
+                  },
+                  "mimeType": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fileName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  },
+                  "declaredExpiresAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "required": [
+                  "documentType",
+                  "mimeType",
+                  "fileName",
+                  "declaredExpiresAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submissionId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "uploadUrl": {
+                      "type": "string"
+                    },
+                    "storageKey": {
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "submissionId",
+                    "uploadUrl",
+                    "storageKey",
+                    "expiresAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspectors/me/documents/confirm": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "submissionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "submissionId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submission": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "inspectorId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "documentType": {
+                          "type": "string",
+                          "enum": [
+                            "INSURANCE",
+                            "POLICE_CHECK"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "IN_REVIEW",
+                            "APPROVED",
+                            "REJECTED"
+                          ]
+                        },
+                        "fileName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "declaredExpiresAt": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "rejectedReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "submittedAt": {
+                          "type": "string"
+                        },
+                        "reviewedAt": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "inspectorId",
+                        "documentType",
+                        "status",
+                        "fileName",
+                        "declaredExpiresAt",
+                        "rejectedReason",
+                        "submittedAt",
+                        "reviewedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "submission"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspectors/me/documents": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "inspectorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "documentType": {
+                            "type": "string",
+                            "enum": [
+                              "INSURANCE",
+                              "POLICE_CHECK"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "IN_REVIEW",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "fileName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "declaredExpiresAt": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "rejectedReason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "submittedAt": {
+                            "type": "string"
+                          },
+                          "reviewedAt": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "inspectorId",
+                          "documentType",
+                          "status",
+                          "fileName",
+                          "declaredExpiresAt",
+                          "rejectedReason",
+                          "submittedAt",
+                          "reviewedAt"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "submissions"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspector-documents": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "in": "query",
+            "name": "pageSize",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "sortBy",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            },
+            "in": "query",
+            "name": "sortOrder",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IN_REVIEW",
+                "APPROVED",
+                "REJECTED"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "INSURANCE",
+                "POLICE_CHECK"
+              ]
+            },
+            "in": "query",
+            "name": "documentType",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "inspectorId",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "inspectorId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "inspectorName": {
+                            "type": "string"
+                          },
+                          "documentType": {
+                            "type": "string",
+                            "enum": [
+                              "INSURANCE",
+                              "POLICE_CHECK"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "IN_REVIEW",
+                              "APPROVED",
+                              "REJECTED"
+                            ]
+                          },
+                          "fileName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "declaredExpiresAt": {
+                            "type": "string",
+                            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                          },
+                          "rejectedReason": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "submittedAt": {
+                            "type": "string"
+                          },
+                          "reviewedAt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "reviewedByUserId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "inspectorId",
+                          "inspectorName",
+                          "documentType",
+                          "status",
+                          "fileName",
+                          "declaredExpiresAt",
+                          "rejectedReason",
+                          "submittedAt",
+                          "reviewedAt",
+                          "reviewedByUserId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "number"
+                        },
+                        "pageSize": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "totalPages": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "pageSize",
+                        "total",
+                        "totalPages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspector-documents/{submissionId}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "submissionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submission": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "inspectorId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "inspectorName": {
+                          "type": "string"
+                        },
+                        "documentType": {
+                          "type": "string",
+                          "enum": [
+                            "INSURANCE",
+                            "POLICE_CHECK"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "IN_REVIEW",
+                            "APPROVED",
+                            "REJECTED"
+                          ]
+                        },
+                        "fileName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "declaredExpiresAt": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "rejectedReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "submittedAt": {
+                          "type": "string"
+                        },
+                        "reviewedAt": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "reviewedByUserId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "inspectorId",
+                        "inspectorName",
+                        "documentType",
+                        "status",
+                        "fileName",
+                        "declaredExpiresAt",
+                        "rejectedReason",
+                        "submittedAt",
+                        "reviewedAt",
+                        "reviewedByUserId"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "downloadUrl": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "submission",
+                    "downloadUrl"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspector-documents/{submissionId}/approve": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "correctedExpiresAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "submissionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submission": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "inspectorId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "documentType": {
+                          "type": "string",
+                          "enum": [
+                            "INSURANCE",
+                            "POLICE_CHECK"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "IN_REVIEW",
+                            "APPROVED",
+                            "REJECTED"
+                          ]
+                        },
+                        "fileName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "declaredExpiresAt": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "rejectedReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "submittedAt": {
+                          "type": "string"
+                        },
+                        "reviewedAt": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "inspectorId",
+                        "documentType",
+                        "status",
+                        "fileName",
+                        "declaredExpiresAt",
+                        "rejectedReason",
+                        "submittedAt",
+                        "reviewedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "submission"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspector-documents/{submissionId}/reject": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": true
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "submissionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "submission": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "inspectorId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "documentType": {
+                          "type": "string",
+                          "enum": [
+                            "INSURANCE",
+                            "POLICE_CHECK"
+                          ]
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "IN_REVIEW",
+                            "APPROVED",
+                            "REJECTED"
+                          ]
+                        },
+                        "fileName": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "declaredExpiresAt": {
+                          "type": "string",
+                          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        },
+                        "rejectedReason": {
+                          "type": "string",
+                          "nullable": true
+                        },
+                        "submittedAt": {
+                          "type": "string"
+                        },
+                        "reviewedAt": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "inspectorId",
+                        "documentType",
+                        "status",
+                        "fileName",
+                        "declaredExpiresAt",
+                        "rejectedReason",
+                        "submittedAt",
+                        "reviewedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "submission"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         }
       }

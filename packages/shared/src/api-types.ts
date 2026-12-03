@@ -5189,7 +5189,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5272,7 +5272,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5341,7 +5341,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5422,7 +5422,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -12861,6 +12861,409 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspectors/me/documents/presign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        documentType: "INSURANCE" | "POLICE_CHECK";
+                        mimeType: string;
+                        fileName: string;
+                        declaredExpiresAt: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            submissionId: string;
+                            uploadUrl: string;
+                            storageKey: string;
+                            expiresAt: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspectors/me/documents/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        submissionId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspectors/me/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submissions: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    sortBy?: string;
+                    sortOrder?: "asc" | "desc";
+                    status?: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                    documentType?: "INSURANCE" | "POLICE_CHECK";
+                    inspectorId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                inspectorName: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                                /** Format: uuid */
+                                reviewedByUserId: string | null;
+                            }[];
+                            pagination: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                                totalPages: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                inspectorName: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                                /** Format: uuid */
+                                reviewedByUserId: string | null;
+                            };
+                            downloadUrl: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents/{submissionId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        correctedExpiresAt?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents/{submissionId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;

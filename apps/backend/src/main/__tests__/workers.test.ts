@@ -86,6 +86,7 @@ async function callRegisterWorkers(logger: ReturnType<typeof makeLogger>) {
     makeWorkerMock() as any,   // sweepTenantEtaDelaysUseCase
     { get: vi.fn().mockResolvedValue({ enabled: false, channelMode: 'BOTH', morningHour: 7, morningCutoffHour: 9, delayThresholdMinutes: 20, smsBudgetSharePercent: 80 }) } as any, // tenantEtaSettingsReader
     makeWorkerMock() as any,   // propertyFileRetentionWorker
+    makeWorkerMock() as any,   // inspectorDocumentExpiryReminderWorker
     makeWorkerMock() as any,   // computeReliabilitySnapshotsUseCase
     { execute: vi.fn().mockResolvedValue('UP_TO_DATE') } as any, // ensureTodaySnapshotUseCase (also the startup backfill)
     makeWorkerMock() as any,   // runInspectorProgramDailyUseCase
@@ -110,6 +111,7 @@ describe('registerWorkers — cron schedules anchored to Australia/Sydney', () =
     ['auth.check-key-expiry', '0 3 * * *'],
     ['report.expire-files', '0 3 * * *'],
     ['property-file.retention', '0 4 * * *'],
+    ['inspector-document.expiry-reminder', '10 4 * * *'],
     ['property.geocode-retry', '*/15 * * * *'],
     ['appointment.import.sweep-abandoned', '0 * * * *'],
     ['rental-tenant-portal.expire-tokens', '*/15 * * * *'],

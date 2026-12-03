@@ -39,7 +39,7 @@ describe('system notice types + criticality', () => {
     expect(isCriticalSystemNoticeType('TENANT_CANCELLED')).toBe(false);
   });
 
-  it('exposes exactly the seven system types', () => {
+  it('exposes exactly the system types', () => {
     expect([...SYSTEM_INSPECTOR_NOTICE_TYPES]).toEqual([
       'ROUTE_PUBLISHED',
       'ROUTE_CHANGED',
@@ -48,7 +48,16 @@ describe('system notice types + criticality', () => {
       'APPOINTMENT_AUTO_REJECTED',
       'TENANT_CONFIRMED',
       'TENANT_CANCELLED',
+      'INSPECTOR_DOCUMENT_APPROVED',
+      'INSPECTOR_DOCUMENT_REJECTED',
+      'INSPECTOR_DOCUMENT_EXPIRING',
     ]);
+  });
+
+  it('keeps the D-#27 document notice types non-critical', () => {
+    expect(isCriticalSystemNoticeType('INSPECTOR_DOCUMENT_APPROVED')).toBe(false);
+    expect(isCriticalSystemNoticeType('INSPECTOR_DOCUMENT_REJECTED')).toBe(false);
+    expect(isCriticalSystemNoticeType('INSPECTOR_DOCUMENT_EXPIRING')).toBe(false);
   });
 });
 

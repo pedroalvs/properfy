@@ -195,6 +195,17 @@ export const ROLE_ACTION_MATRIX: Record<string, RoleMatrixEntry> = {
     roles: ['CL_ADMIN', 'CL_USER'],
   },
 
+  // ── Inspector document submission (D-#27, platform-scoped) ───────────
+  // The inspector submits their own documents (presign/confirm/list own).
+  'inspector_document.submit': {
+    roles: ['INSP'],
+  },
+  // AM/OP review the submission queue, approve (promote the verified value) or
+  // reject across all inspectors (no tenant predicate — platform-scoped entity).
+  'inspector_document.review': {
+    roles: ['AM', 'OP'],
+  },
+
   // ── Service Groups & Marketplace ─────────────────────────────────────
   'service_group.create': {
     roles: ['AM', 'OP'],
