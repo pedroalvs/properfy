@@ -14,8 +14,11 @@ interface SyncStatusChipProps {
 /**
  * Per-card sync indicator (C5 #32(2)). Reflects EXISTING state only — no new
  * offline machinery, no service-worker/queue-engine change:
- * - "Pending sync" (clock, amber) when this appointment has a PENDING action in
- *   the shared offline-queue snapshot (the same source as the aggregate badge).
+ * - "Pending sync" (clock, amber) when this appointment has a queued action that
+ *   has not FAILED in the shared offline-queue snapshot (the same source as the
+ *   aggregate badge). A freshly enqueued action carries no `status` (the enqueue
+ *   paths never set it; it becomes 'PENDING' only on a transient retry), so an
+ *   absent status is treated as pending — otherwise the offline flow is chip-less.
  * - "Synced" (check, green) when the local execution state is DONE and not pending
  *   sync. The queue cannot express "synced" because a synced action is removed from
  *   it, so the done/synced signal is read from the local execution state instead.
@@ -30,7 +33,7 @@ export function SyncStatusChip({ appointmentId, className }: SyncStatusChipProps
   const { state } = useLocalExecutionState(appointmentId);
 
   const hasPending = queue.some(
-    (action) => action.appointmentId === appointmentId && action.status === 'PENDING',
+    (action) => action.appointmentId === appointmentId && action.status !== 'FAILED',
   );
   const status: SyncStatus | null = hasPending
     ? 'pending'

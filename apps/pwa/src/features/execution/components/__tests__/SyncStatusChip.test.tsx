@@ -29,6 +29,11 @@ import { SyncStatusChip } from '../SyncStatusChip';
 
 const APT = 'apt-1';
 
+// Mirrors the REAL enqueue shape: `useStartInspection`/`useFinishInspection`
+// call `enqueueAction` WITHOUT a `status`, so a freshly queued action has
+// `status === undefined`. The helper must not fabricate `status: 'PENDING'`,
+// or it would mask the production behavior (status is set only on a transient
+// retry; a successful sync removes the action).
 function queued(overrides: Partial<QueuedAction>): QueuedAction {
   return {
     id: `q-${Math.random()}`,
@@ -38,7 +43,6 @@ function queued(overrides: Partial<QueuedAction>): QueuedAction {
     idempotencyKey: 'k',
     retryCount: 0,
     createdAt: '2026-01-01T00:00:00.000Z',
-    status: 'PENDING',
     ...overrides,
   } as QueuedAction;
 }
@@ -68,7 +72,17 @@ describe('SyncStatusChip', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the Pending-sync chip when the appointment has a PENDING queued action', () => {
+  it('shows the Pending-sync chip for a freshly queued action with no status (the real enqueue shape)', () => {
+    // `enqueueAction` is called without `status`, so a just-queued offline
+    // check-in/out has `status === undefined`. It must still read as pending.
+    snapshot = [queued({ appointmentId: APT })];
+    render(<SyncStatusChip appointmentId={APT} />);
+    const chip = screen.getByTestId(`sync-chip-${APT}`);
+    expect(chip).toHaveAttribute('data-sync-status', 'pending');
+    expect(chip).toHaveTextContent(/pending sync/i);
+  });
+
+  it('shows the Pending-sync chip when the appointment has an explicit PENDING queued action', () => {
     snapshot = [queued({ appointmentId: APT, status: 'PENDING' })];
     render(<SyncStatusChip appointmentId={APT} />);
     const chip = screen.getByTestId(`sync-chip-${APT}`);
