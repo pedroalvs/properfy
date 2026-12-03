@@ -7,7 +7,7 @@
  * Intl.DateTimeFormat.
  */
 
-import { addCivilDays, OVERDUE_AGE_DAYS, PLATFORM_TIMEZONE } from '@properfy/shared';
+import { addCivilDays, mondayOf, OVERDUE_AGE_DAYS, PLATFORM_TIMEZONE } from '@properfy/shared';
 
 /** The platform timezone every business rule is anchored to (re-exported from shared). */
 export { PLATFORM_TIMEZONE };
@@ -138,6 +138,32 @@ export function hourInTimezone(now: Date, timezone: string): number {
   const hour = parseInt(parts.find((p) => p.type === 'hour')?.value ?? '0', 10);
   // Some ICU versions render midnight as '24' with hour12: false.
   return hour === 24 ? 0 : hour;
+}
+
+export interface PlatformWeekBoundaries {
+  /** UTC instant of Monday 00:00 (Sydney) of the week containing `now`. */
+  weekStart: Date;
+  /** UTC instant of the FOLLOWING Monday 00:00 (Sydney) — the exclusive upper bound. */
+  weekEnd: Date;
+}
+
+/**
+ * The current Monday–Sunday week in the platform timezone (Sydney), as a
+ * half-open UTC instant range `[weekStart, weekEnd)`.
+ *
+ * Built from the Sydney civil date via the shared civil-date helpers
+ * (`mondayOf`/`addCivilDays`) and `parseDateInTimezone`, so it is DST-correct
+ * and never reads the server timezone or `new Date('YYYY-MM-DD')`. Used by the
+ * inspector earnings summary for the "this week" figures (#26).
+ */
+export function platformWeekBoundaries(now: Date = new Date()): PlatformWeekBoundaries {
+  const todayCivil = civilDateInTimezone(now, PLATFORM_TIMEZONE);
+  const mondayCivil = mondayOf(todayCivil);
+  const nextMondayCivil = addCivilDays(mondayCivil, 7);
+  return {
+    weekStart: parseDateInTimezone(mondayCivil, PLATFORM_TIMEZONE),
+    weekEnd: parseDateInTimezone(nextMondayCivil, PLATFORM_TIMEZONE),
+  };
 }
 
 /** The current civil date (YYYY-MM-DD) in the given timezone. */

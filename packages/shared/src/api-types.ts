@@ -11272,6 +11272,8 @@ export interface paths {
                             currency: string | null;
                             totalApproved: number;
                             nextPayment: number;
+                            weekApproved: number;
+                            weekPending: number;
                             monthly: {
                                 month: string;
                                 total: number;
