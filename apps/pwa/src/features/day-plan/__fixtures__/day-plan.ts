@@ -45,6 +45,7 @@ export function buildStop(overrides: Partial<DayPlanStop> = {}): DayPlanStop {
     serviceTypeName: 'Routine',
     keyRequired: false,
     meetingLocation: null,
+    alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
     rentalTenantConfirmationStatus: 'CONFIRMED',
     rentalTenantNote: null,
     primaryContact: { name: 'Sam Lee', phone: '+61412345678', role: 'RENTAL_TENANT' },

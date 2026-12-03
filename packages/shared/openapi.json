@@ -26211,6 +26211,12 @@
                     "nextPayment": {
                       "type": "number"
                     },
+                    "weekApproved": {
+                      "type": "number"
+                    },
+                    "weekPending": {
+                      "type": "number"
+                    },
                     "monthly": {
                       "type": "array",
                       "items": {
@@ -26236,6 +26242,8 @@
                     "currency",
                     "totalApproved",
                     "nextPayment",
+                    "weekApproved",
+                    "weekPending",
                     "monthly"
                   ],
                   "additionalProperties": false
@@ -26749,6 +26757,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "rentalTenantConfirmationStatus": {
                                 "type": "string"
                               },
@@ -26818,6 +26850,7 @@
                               "serviceTypeName",
                               "keyRequired",
                               "meetingLocation",
+                              "alerts",
                               "rentalTenantConfirmationStatus",
                               "rentalTenantNote",
                               "primaryContact"
@@ -27491,6 +27524,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "rentalTenantConfirmationStatus": {
                                 "type": "string"
                               },
@@ -27560,6 +27617,7 @@
                               "serviceTypeName",
                               "keyRequired",
                               "meetingLocation",
+                              "alerts",
                               "rentalTenantConfirmationStatus",
                               "rentalTenantNote",
                               "primaryContact"
@@ -28508,6 +28566,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "rentalTenantConfirmationStatus": {
                                 "type": "string"
                               },
@@ -28577,6 +28659,7 @@
                               "serviceTypeName",
                               "keyRequired",
                               "meetingLocation",
+                              "alerts",
                               "rentalTenantConfirmationStatus",
                               "rentalTenantNote",
                               "primaryContact"
@@ -29218,6 +29301,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "rentalTenantConfirmationStatus": {
                                 "type": "string"
                               },
@@ -29287,6 +29394,7 @@
                               "serviceTypeName",
                               "keyRequired",
                               "meetingLocation",
+                              "alerts",
                               "rentalTenantConfirmationStatus",
                               "rentalTenantNote",
                               "primaryContact"
@@ -29930,6 +30038,30 @@
                                 "type": "string",
                                 "nullable": true
                               },
+                              "alerts": {
+                                "type": "object",
+                                "properties": {
+                                  "hasOpenIssue": {
+                                    "type": "boolean"
+                                  },
+                                  "keyRequired": {
+                                    "type": "boolean"
+                                  },
+                                  "hasKeyLocation": {
+                                    "type": "boolean"
+                                  },
+                                  "hasRestrictions": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "hasOpenIssue",
+                                  "keyRequired",
+                                  "hasKeyLocation",
+                                  "hasRestrictions"
+                                ],
+                                "additionalProperties": false
+                              },
                               "rentalTenantConfirmationStatus": {
                                 "type": "string"
                               },
@@ -29999,6 +30131,7 @@
                               "serviceTypeName",
                               "keyRequired",
                               "meetingLocation",
+                              "alerts",
                               "rentalTenantConfirmationStatus",
                               "rentalTenantNote",
                               "primaryContact"

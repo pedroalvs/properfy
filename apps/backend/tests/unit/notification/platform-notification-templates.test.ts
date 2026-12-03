@@ -15,6 +15,7 @@ import {
 } from '../../../src/modules/notification/domain/platform-notification-templates';
 import { STUCK_ALERT_PAYLOAD_KEYS } from '../../../src/modules/inspector-execution/infrastructure/workers/notify-stuck.worker';
 import { INSPECTOR_UNABLE_ALERT_PAYLOAD_KEYS } from '../../../src/modules/inspector-execution/application/services/notify-inspector-unable.service';
+import { OFFERS_EXPIRED_ALERT_PAYLOAD_KEYS } from '../../../src/modules/service-group/application/services/notify-offers-expired.service';
 import { SanitizeHtmlService } from '../../../src/modules/notification/infrastructure/sanitize-html.service';
 import { TemplateRendererService } from '../../../src/modules/notification/domain/template-renderer.service';
 
@@ -78,6 +79,36 @@ describe('PLATFORM_TEMPLATES seed data', () => {
   it('INSPECTOR_UNABLE_ALERT is TRANSACTIONAL so the ops alert can never be consent-blocked', () => {
     const entry = PLATFORM_TEMPLATES.find(
       (t) => t.code === 'INSPECTOR_UNABLE_ALERT' && t.channel === 'EMAIL',
+    )!;
+
+    expect(entry.notificationClass).toBe('TRANSACTIONAL');
+  });
+
+  it('includes an EMAIL template for OFFERS_EXPIRED_ALERT', () => {
+    const entry = PLATFORM_TEMPLATES.find(
+      (t) => t.code === 'OFFERS_EXPIRED_ALERT' && t.channel === 'EMAIL',
+    );
+
+    expect(entry).toBeDefined();
+    expect(entry!.subject).toBeTruthy();
+    expect(entry!.body).toBeTruthy();
+  });
+
+  it('OFFERS_EXPIRED_ALERT only uses variables the cleanup alert service provides', () => {
+    const entry = PLATFORM_TEMPLATES.find(
+      (t) => t.code === 'OFFERS_EXPIRED_ALERT' && t.channel === 'EMAIL',
+    )!;
+
+    const used = extractVariables(`${entry.subject ?? ''} ${entry.body}`);
+    expect(used.length).toBeGreaterThan(0);
+    for (const variable of used) {
+      expect(OFFERS_EXPIRED_ALERT_PAYLOAD_KEYS).toContain(variable);
+    }
+  });
+
+  it('OFFERS_EXPIRED_ALERT is TRANSACTIONAL so the ops cleanup digest can never be consent-blocked', () => {
+    const entry = PLATFORM_TEMPLATES.find(
+      (t) => t.code === 'OFFERS_EXPIRED_ALERT' && t.channel === 'EMAIL',
     )!;
 
     expect(entry.notificationClass).toBe('TRANSACTIONAL');
@@ -154,6 +185,7 @@ describe('seeded notification class follows the shared catalogue', () => {
     'INSPECTOR_GROUP_UNASSIGNED',
     'INSPECTOR_GROUP_RESCHEDULED',
     'INSPECTOR_GROUP_JOBS_ADDED',
+    'OFFERS_EXPIRED_ALERT',
   ])('%s is pinned TRANSACTIONAL by the shared catalogue and the seed agrees', (code) => {
     const entry = PLATFORM_TEMPLATES.find((t) => t.code === code);
     expect(entry, `${code} missing from PLATFORM_TEMPLATES`).toBeDefined();
