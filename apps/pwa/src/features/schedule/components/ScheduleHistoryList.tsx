@@ -53,6 +53,8 @@ function toCardAppointment(item: HistoryItem): InspectorAppointment {
     keyRequired: item.keyRequired,
     meetingLocation: item.meetingLocation,
     restrictions: null,
+    // #2 presence-only badge flags, carried straight from the history contract.
+    alerts: item.alerts,
     propertyLatitude: null,
     propertyLongitude: null,
     notes: null,

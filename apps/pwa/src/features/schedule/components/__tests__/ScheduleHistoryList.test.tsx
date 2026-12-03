@@ -69,6 +69,22 @@ describe('ScheduleHistoryList', () => {
     expect(names).toHaveLength(3);
   });
 
+  it('wires the #2 alert flags through to the history card badges', () => {
+    render(
+      <ScheduleHistoryList
+        items={[
+          makeItem({
+            alerts: { hasOpenIssue: true, keyRequired: true, hasKeyLocation: false, hasRestrictions: true },
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('alert-badge-issue')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-badge-key-required')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-badge-restrictions')).toBeInTheDocument();
+    expect(screen.queryByTestId('alert-badge-key-location')).toBeNull();
+  });
+
   it('renders shared empty state when items is empty', () => {
     render(<ScheduleHistoryList items={[]} />);
     expect(screen.getByTestId('history-empty')).toBeInTheDocument();
