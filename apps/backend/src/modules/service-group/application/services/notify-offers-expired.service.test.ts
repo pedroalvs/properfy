@@ -63,8 +63,8 @@ describe('NotifyOffersExpiredService', () => {
   it('logs a failed recipient but still attempts the others', async () => {
     const deps = makeDeps();
     deps.userManagementRepo.findActiveByRoles.mockResolvedValue([
-      { email: 'op@properfy.test' },
-      { email: 'am@properfy.test' },
+      { id: 'user-op', email: 'op@properfy.test' },
+      { id: 'user-am', email: 'am@properfy.test' },
     ]);
     deps.createNotificationUseCase.execute
       .mockRejectedValueOnce(new Error('smtp down'))
@@ -74,5 +74,28 @@ describe('NotifyOffersExpiredService', () => {
 
     expect(deps.createNotificationUseCase.execute).toHaveBeenCalledTimes(2);
     expect(deps.logger.error).toHaveBeenCalled();
+  });
+
+  it('logs the failed recipient by userId, never the raw email address', async () => {
+    const deps = makeDeps();
+    deps.userManagementRepo.findActiveByRoles.mockResolvedValue([
+      { id: 'user-op', email: 'op@properfy.test' },
+      { id: 'user-am', email: 'am@properfy.test' },
+    ]);
+    deps.createNotificationUseCase.execute
+      .mockRejectedValueOnce(new Error('smtp down'))
+      .mockResolvedValueOnce({ id: 'n', created: true });
+
+    await makeService(deps).notify({ expiredCount: 2, sweepDate: '2026-04-15' });
+
+    expect(deps.logger.error).toHaveBeenCalledTimes(1);
+    const [logContext] = deps.logger.error.mock.calls[0] as [Record<string, unknown>, string];
+
+    // The structured error context must not leak the recipient's email (PII).
+    expect(JSON.stringify(logContext)).not.toContain('op@properfy.test');
+    expect(logContext).not.toHaveProperty('recipient');
+
+    // ...but it must still carry a usable identifier to diagnose which send failed.
+    expect(logContext).toMatchObject({ userId: 'user-op', index: 0, recipientCount: 2 });
   });
 });

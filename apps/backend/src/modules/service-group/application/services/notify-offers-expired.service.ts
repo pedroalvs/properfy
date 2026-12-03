@@ -34,9 +34,7 @@ export class NotifyOffersExpiredService implements INotifyOffersExpiredService {
   ) {}
 
   async notify(input: NotifyOffersExpiredInput): Promise<void> {
-    const recipients = (await this.userManagementRepo.findActiveByRoles(['OP', 'AM'])).map(
-      (user) => user.email,
-    );
+    const recipients = await this.userManagementRepo.findActiveByRoles(['OP', 'AM']);
     if (recipients.length === 0) {
       this.logger.error(
         { expiredCount: input.expiredCount },
@@ -54,17 +52,26 @@ export class NotifyOffersExpiredService implements INotifyOffersExpiredService {
       recipients.map((recipient) =>
         this.createNotificationUseCase.execute({
           tenantId: null,
-          recipient,
+          recipient: recipient.email,
           channel: 'EMAIL',
           templateCode: 'OFFERS_EXPIRED_ALERT',
           payloadJson,
         }),
       ),
     );
-    for (const [index, settled] of results.entries()) {
-      if (settled.status === 'rejected') {
+    for (const [index, recipient] of recipients.entries()) {
+      const settled = results[index];
+      if (settled?.status === 'rejected') {
+        // Never log the raw recipient email (PII that the per-subject erasure
+        // workflow cannot reach once it is buried in log text). The userId plus
+        // the index/count is enough to diagnose which send failed.
         this.logger.error(
-          { recipient: recipients[index], error: settled.reason },
+          {
+            userId: recipient.id,
+            index,
+            recipientCount: recipients.length,
+            error: settled.reason,
+          },
           'Failed to create expired-offers cleanup alert for recipient',
         );
       }
