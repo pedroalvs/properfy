@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ClockAlert, Info } from 'lucide-react';
 import { AppointmentStatus, FIELD_ISSUE_REASON_LABELS, type FieldIssueReason } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
+import { useAuth } from '@/hooks/useAuth';
 import { MoreActionsMenu } from '@/features/execution/components/MoreActionsMenu';
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
@@ -40,6 +41,10 @@ export function AppointmentDetailPage() {
   const { data, isLoading, isError, error, refetch, jobDetails } = useInspectorAppointment(appointmentId!);
   const { state: localExecutionState, isRestored } = useLocalExecutionState(appointmentId!);
   const timeZone = useEffectiveTimezone();
+  const { user } = useAuth();
+  // Same first-name derivation the Today greeting / ContactsSection use, to sign
+  // the pre-filled running-late SMS.
+  const inspectorFirstName = (user?.name ?? '').trim().split(/\s+/)[0] || undefined;
   const [cantDoOpen, setCantDoOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
 
@@ -68,6 +73,15 @@ export function AppointmentDetailPage() {
   }
 
   const apt = data.data;
+  // Rental-tenant phone to offer the pre-filled running-late SMS to. Prefer a
+  // RENTAL_TENANT contact that has a phone, then any contact with a phone, then
+  // the flat legacy field. Null when there is no number to text.
+  const tenantContacts = jobDetails?.tenantContacts ?? [];
+  const tenantSmsPhone =
+    tenantContacts.find((c) => c.role === 'RENTAL_TENANT' && c.phone)?.phone ??
+    tenantContacts.find((c) => c.phone)?.phone ??
+    apt.rentalTenantPhone ??
+    null;
   const hasResumableExecution =
     isRestored &&
     ['IN_PROGRESS', 'FINISHING', 'SUBMITTING', 'ERROR'].includes(localExecutionState.phase);
@@ -344,7 +358,10 @@ export function AppointmentDetailPage() {
         appointmentCode={apt.appointmentCode}
         propertyAddress={apt.propertyAddress}
         timeSlotStart={apt.timeSlotStart}
+        timeSlotEnd={apt.timeSlotEnd}
         publishedServiceStartAt={apt.publishedServiceStartAt}
+        tenantPhone={tenantSmsPhone}
+        inspectorFirstName={inspectorFirstName}
       />
     </div>
   );
