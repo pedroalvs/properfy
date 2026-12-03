@@ -179,6 +179,10 @@ describe('TEMPLATE_TARGETS', () => {
     expect(TEMPLATE_TARGETS.INSPECTION_STUCK_ALERT).toBe('PLATFORM_OPS');
   });
 
+  it('sends the stale-offer cleanup digest to the operational team (C8 #22/#25)', () => {
+    expect(TEMPLATE_TARGETS.OFFERS_EXPIRED_ALERT).toBe('PLATFORM_OPS');
+  });
+
   it('sends TENANT_SMS_ALERT to the rental tenant, not to an internal inbox', () => {
     expect(TEMPLATE_TARGETS.TENANT_SMS_ALERT).toBe('RENTAL_TENANT');
   });
@@ -204,6 +208,7 @@ describe('SYSTEM_TEMPLATE_CODES', () => {
         'REGION_DEACTIVATED',
         'INSPECTION_STUCK_ALERT',
         'INSPECTOR_UNABLE_ALERT',
+        'OFFERS_EXPIRED_ALERT',
       ]),
     );
   });
