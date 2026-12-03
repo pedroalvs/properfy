@@ -49,6 +49,14 @@ export class PrismaDayPlanInputReader implements IDayPlanInputReader {
           select: { snapshot_name: true, snapshot_phone: true, is_primary: true, role: true, created_at: true },
         },
         execution: { select: { started_at: true, finished_at: true, abandoned_at: true } },
+        // #2 alert inputs: open F10 issue (non-deleted, linked to this appointment) +
+        // presence of scheduling restrictions. Filtered relation counts — no row fetch.
+        _count: {
+          select: {
+            property_issues: { where: { deleted_at: null } },
+            restrictions: true,
+          },
+        },
       },
     });
 
@@ -97,6 +105,9 @@ export class PrismaDayPlanInputReader implements IDayPlanInputReader {
         suburb: appt.property?.suburb ?? '',
         keyRequired: appt.key_required,
         meetingLocation: appt.meeting_location,
+        keyLocation: appt.key_location,
+        hasRestrictions: appt._count.restrictions > 0,
+        hasOpenIssue: appt._count.property_issues > 0,
         rentalTenantConfirmationStatus: appt.rental_tenant_confirmation_status,
         rentalTenantNote: appt.rental_tenant_note,
         contacts,

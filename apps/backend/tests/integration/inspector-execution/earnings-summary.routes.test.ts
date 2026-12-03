@@ -53,6 +53,8 @@ describe('GET /v1/inspector/earnings/summary', () => {
       currency: 'AUD',
       totalApproved: 1500,
       nextPayment: 250,
+      weekApproved: 120,
+      weekPending: 45,
       monthly: [
         { month: '2026-06', total: 500 },
         { month: '2026-07', total: 1000 },
@@ -66,6 +68,8 @@ describe('GET /v1/inspector/earnings/summary', () => {
       currency: 'AUD',
       totalApproved: 1500,
       nextPayment: 250,
+      weekApproved: 120,
+      weekPending: 45,
       monthly: [
         { month: '2026-06', total: 500 },
         { month: '2026-07', total: 1000 },
@@ -76,7 +80,7 @@ describe('GET /v1/inspector/earnings/summary', () => {
 
   it('defaults months to 6 when omitted', async () => {
     mockJwtVerify.mockResolvedValueOnce(inspContext);
-    mockSummary.mockResolvedValueOnce({ currency: null, totalApproved: 0, nextPayment: 0, monthly: [] });
+    mockSummary.mockResolvedValueOnce({ currency: null, totalApproved: 0, nextPayment: 0, weekApproved: 0, weekPending: 0, monthly: [] });
     const res = await supertest(app.server)
       .get('/v1/inspector/earnings/summary')
       .set('Authorization', 'Bearer valid-token');

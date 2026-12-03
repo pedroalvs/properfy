@@ -8,12 +8,15 @@ import {
   ConfirmationCycleAlreadyTerminalError,
 } from '../../../../appointment/domain/confirmation-cycle.errors';
 
-function makeAppointment(overrides: Partial<{ status: string; rentalTenantConfirmationStatus: string }> = {}) {
+function makeAppointment(
+  overrides: Partial<{ status: string; rentalTenantConfirmationStatus: string; inspectorId: string | null }> = {},
+) {
   return {
     id: 'appt-1',
     tenantId: 'tenant-1',
     status: overrides.status ?? 'SCHEDULED',
     rentalTenantConfirmationStatus: overrides.rentalTenantConfirmationStatus ?? 'PENDING',
+    inspectorId: overrides.inspectorId === undefined ? 'inspector-1' : overrides.inspectorId,
   };
 }
 
@@ -158,5 +161,86 @@ describe('ConfirmAppointmentUseCase — WI-B1: narrow the cycle-service fallback
       'tenant-1',
       expect.objectContaining({ rentalTenantConfirmationStatus: 'CONFIRMED' }),
     );
+  });
+});
+
+describe('ConfirmAppointmentUseCase — C7 #35 inspector notice on tenant confirm', () => {
+  function makeUseCaseWithNotifier(appointment: ReturnType<typeof makeAppointment>) {
+    const activityRepo = { save: vi.fn() };
+    const appointmentRepo = {
+      findById: vi.fn().mockResolvedValue({ appointment, contact: null, contacts: [], restrictions: [] }),
+      update: vi.fn(),
+      replaceRestrictions: vi.fn(),
+    };
+    const auditService = { log: vi.fn() };
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    const inspectorNotifier = {
+      execute: vi.fn().mockResolvedValue({ noticeId: 'notice-1', created: true }),
+    };
+    const uc = new ConfirmAppointmentUseCase(
+      activityRepo as any,
+      appointmentRepo as any,
+      auditService as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      logger as any,
+      inspectorNotifier as any,
+    );
+    return { uc, inspectorNotifier, appointmentRepo };
+  }
+
+  it('emits a non-critical TENANT_CONFIRMED notice to the assigned inspector, deep-linked to the job', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier(makeAppointment({ inspectorId: 'inspector-1' }));
+
+    const result = await uc.execute(BASE_INPUT);
+
+    expect(result.rentalTenantConfirmationStatus).toBe('CONFIRMED');
+    expect(inspectorNotifier.execute).toHaveBeenCalledTimes(1);
+    const arg = inspectorNotifier.execute.mock.calls[0][0];
+    expect(arg).toMatchObject({
+      type: 'TENANT_CONFIRMED',
+      inspectorIds: ['inspector-1'],
+      targetPath: '/schedule/appt-1',
+      dedupeKey: 'portal-confirmed:appt-1:token-1',
+    });
+    // Lock-screen safe: no tenant name/phone in title or body (L-F02-07).
+    expect(typeof arg.title).toBe('string');
+    expect(arg.title.length).toBeGreaterThan(0);
+    expect(typeof arg.body).toBe('string');
+    expect(arg.body.length).toBeGreaterThan(0);
+    // `critical` is derived from the type by PublishSystemInspectorNoticeUseCase — never passed here.
+    expect(arg.critical).toBeUndefined();
+  });
+
+  it('does not emit when the appointment has no assigned inspector (AWAITING_INSPECTOR)', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier(
+      makeAppointment({ status: 'AWAITING_INSPECTOR', inspectorId: null }),
+    );
+
+    const result = await uc.execute(BASE_INPUT);
+
+    expect(result.rentalTenantConfirmationStatus).toBe('CONFIRMED');
+    expect(inspectorNotifier.execute).not.toHaveBeenCalled();
+  });
+
+  it('does not emit on the idempotent already-CONFIRMED path (no new confirm event)', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier(
+      makeAppointment({ inspectorId: 'inspector-1', rentalTenantConfirmationStatus: 'CONFIRMED' }),
+    );
+
+    await uc.execute(BASE_INPUT);
+
+    expect(inspectorNotifier.execute).not.toHaveBeenCalled();
+  });
+
+  it('never fails the confirmation when the notice emit throws (best-effort side effect)', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier(makeAppointment({ inspectorId: 'inspector-1' }));
+    inspectorNotifier.execute.mockRejectedValueOnce(new Error('notice bus down'));
+
+    const result = await uc.execute(BASE_INPUT);
+
+    expect(result.rentalTenantConfirmationStatus).toBe('CONFIRMED');
   });
 });

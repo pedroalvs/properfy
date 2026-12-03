@@ -5,6 +5,7 @@ import { cn } from '@properfy/frontend-standards';
 import { formatWallTimeRange, formatInstantTime, type DayPlanStop } from '@properfy/shared';
 import { Badge } from '@/components/ui/Badge';
 import { SyncStatusChip } from '@/features/execution/components/SyncStatusChip';
+import { detailNavState } from '@/lib/detail-nav';
 import { formatDriveDuration, formatDistance } from '../lib/format-route';
 import { NavigateButton } from './NavigateButton';
 
@@ -84,7 +85,7 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
           executed && 'opacity-60',
         )}
       >
-        <Link to={detailHref} className="flex items-start gap-3 p-3">
+        <Link to={detailHref} state={detailNavState('today')} className="flex items-start gap-3 p-3">
           <span
             aria-hidden="true"
             className="flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-full bg-primary/10 px-1 text-xs font-bold text-primary"
@@ -126,7 +127,7 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
         executed && 'opacity-60',
       )}
     >
-      <Link to={detailHref} className="block p-4 text-left">
+      <Link to={detailHref} state={detailNavState('today')} className="block p-4 text-left">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span id={labelId} className="text-xs font-bold uppercase tracking-wide text-muted-foreground">

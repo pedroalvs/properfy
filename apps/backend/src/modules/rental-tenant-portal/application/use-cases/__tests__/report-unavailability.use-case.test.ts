@@ -5,12 +5,15 @@ import {
   ConfirmationCycleAlreadyTerminalError,
 } from '../../../../appointment/domain/confirmation-cycle.errors';
 
-function makeUseCase(overrides: { status?: string; rentalTenantConfirmationStatus?: string } = {}) {
+function makeUseCase(
+  overrides: { status?: string; rentalTenantConfirmationStatus?: string; inspectorId?: string | null } = {},
+) {
   const appointment = {
     id: 'appt-1',
     tenantId: 'tenant-1',
     status: overrides.status ?? 'SCHEDULED',
     rentalTenantConfirmationStatus: overrides.rentalTenantConfirmationStatus ?? 'PENDING',
+    inspectorId: overrides.inspectorId === undefined ? 'inspector-1' : overrides.inspectorId,
   };
   const activityRepo = { save: vi.fn() };
   const appointmentRepo = {
@@ -293,5 +296,107 @@ describe('ReportUnavailabilityUseCase — WI-B1: narrow the cycle-service fallba
     expect(statusTransition.execute).toHaveBeenCalledWith(
       expect.objectContaining({ targetStatus: 'REJECTED' }),
     );
+  });
+});
+
+describe('ReportUnavailabilityUseCase — C7 #35 inspector notice on tenant cancel', () => {
+  function makeUseCaseWithNotifier(
+    overrides: { status?: string; inspectorId?: string | null; rentalTenantConfirmationStatus?: string } = {},
+  ) {
+    const appointment = {
+      id: 'appt-1',
+      tenantId: 'tenant-1',
+      status: overrides.status ?? 'SCHEDULED',
+      rentalTenantConfirmationStatus: overrides.rentalTenantConfirmationStatus ?? 'PENDING',
+      inspectorId: overrides.inspectorId === undefined ? 'inspector-1' : overrides.inspectorId,
+    };
+    const activityRepo = { save: vi.fn() };
+    const appointmentRepo = {
+      findById: vi.fn().mockResolvedValue({ appointment, contact: null, contacts: [], restrictions: [] }),
+      update: vi.fn(),
+      replaceRestrictions: vi.fn(),
+    };
+    const auditService = { log: vi.fn() };
+    // Mirror the real transition: SCHEDULED/AWAITING_INSPECTOR → REJECTED nulls the
+    // assigned inspector. This guards that the notice captures the inspector BEFORE
+    // the rejection — reading it afterwards would yield null and the test would fail.
+    const statusTransition = {
+      execute: vi.fn().mockImplementation(async () => {
+        appointment.inspectorId = null;
+        return {};
+      }),
+    };
+    const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() };
+    const inspectorNotifier = {
+      execute: vi.fn().mockResolvedValue({ noticeId: 'notice-1', created: true }),
+    };
+    const uc = new ReportUnavailabilityUseCase(
+      activityRepo as any,
+      appointmentRepo as any,
+      auditService as any,
+      statusTransition as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      logger as any,
+      inspectorNotifier as any,
+    );
+    return { uc, inspectorNotifier, statusTransition };
+  }
+
+  it('emits a non-critical TENANT_CANCELLED notice to the inspector assigned before the rejection', async () => {
+    const { uc, inspectorNotifier, statusTransition } = makeUseCaseWithNotifier({ inspectorId: 'inspector-1' });
+
+    const result = await uc.execute(BASE_INPUT);
+
+    expect(result.rentalTenantConfirmationStatus).toBe('UNAVAILABLE');
+    expect(statusTransition.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ targetStatus: 'REJECTED' }),
+    );
+    expect(inspectorNotifier.execute).toHaveBeenCalledTimes(1);
+    const arg = inspectorNotifier.execute.mock.calls[0][0];
+    expect(arg).toMatchObject({
+      type: 'TENANT_CANCELLED',
+      inspectorIds: ['inspector-1'],
+      dedupeKey: 'portal-cancelled:appt-1:token-1',
+    });
+    // The job is now REJECTED and unassigned, so it must NOT deep-link to /schedule/:id;
+    // the notice falls back to the inspector's Announcements inbox (default target).
+    expect(arg.targetPath).toBeUndefined();
+    expect(typeof arg.title).toBe('string');
+    expect(arg.title.length).toBeGreaterThan(0);
+    expect(typeof arg.body).toBe('string');
+    expect(arg.body.length).toBeGreaterThan(0);
+    expect(arg.critical).toBeUndefined();
+  });
+
+  it('does not emit when the appointment has no assigned inspector (AWAITING_INSPECTOR)', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier({ status: 'AWAITING_INSPECTOR', inspectorId: null });
+
+    await uc.execute(BASE_INPUT);
+
+    expect(inspectorNotifier.execute).not.toHaveBeenCalled();
+  });
+
+  it('does not emit on the idempotent already-UNAVAILABLE healing path (no new cancel event)', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier({
+      inspectorId: 'inspector-1',
+      rentalTenantConfirmationStatus: 'UNAVAILABLE',
+    });
+
+    await uc.execute(BASE_INPUT);
+
+    expect(inspectorNotifier.execute).not.toHaveBeenCalled();
+  });
+
+  it('never fails the decline when the notice emit throws (best-effort side effect)', async () => {
+    const { uc, inspectorNotifier } = makeUseCaseWithNotifier({ inspectorId: 'inspector-1' });
+    inspectorNotifier.execute.mockRejectedValueOnce(new Error('notice bus down'));
+
+    const result = await uc.execute(BASE_INPUT);
+
+    expect(result.rentalTenantConfirmationStatus).toBe('UNAVAILABLE');
   });
 });

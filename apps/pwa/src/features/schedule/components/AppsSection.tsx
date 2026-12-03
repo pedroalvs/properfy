@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { AppWindow, Check, Copy, ExternalLink, KeyRound } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AppWindow, Check, Copy, ExternalLink, Eye, EyeOff, KeyRound } from 'lucide-react';
 import { cn, TIMING } from '@properfy/frontend-standards';
 import type { AppointmentApp } from '@properfy/shared';
 import { Card } from '@/components/ui/Card';
@@ -9,38 +9,121 @@ interface AppsSectionProps {
   apps: AppointmentApp[] | undefined;
 }
 
-/** Tap-to-copy row for a single credential field (username / password). */
-function CredentialRow({ label, value, testId }: { label: string; value: string; testId?: string }) {
-  const [copied, setCopied] = useState(false);
+/** Fixed-length dot mask shown in place of a credential until it is revealed. */
+export const CREDENTIAL_MASK = '●●●●●●';
+/** How long a revealed credential stays visible before it auto-hides. */
+export const REVEAL_DURATION_MS = 10_000;
+/** How long after a copy the clipboard is cleared (best-effort). */
+export const CLIPBOARD_CLEAR_DELAY_MS = 20_000;
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), TIMING.flashMessage);
-    } catch {
-      // Clipboard unavailable (insecure context) — no-op.
+// A single shared timer so the most recent copy always gets the full delay: any
+// new copy resets it, and only the last-copied value is targeted for clearing —
+// a per-row timer would clobber a credential the inspector just copied from
+// another row. Clearing is best-effort (`.catch`) — without focus/permission a
+// delayed `writeText` may be rejected, which is fine.
+let clipboardClearTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleClipboardClear() {
+  if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+  if (clipboardClearTimer) clearTimeout(clipboardClearTimer);
+  clipboardClearTimer = setTimeout(() => {
+    clipboardClearTimer = null;
+    navigator.clipboard.writeText('').catch(() => {
+      // Best-effort: a delayed clear without focus/permission is simply skipped.
+    });
+  }, CLIPBOARD_CLEAR_DELAY_MS);
+}
+
+/**
+ * Masked credential row (username / password / instructions password). The value
+ * is hidden behind {@link CREDENTIAL_MASK} by default; an eye toggle reveals it
+ * for {@link REVEAL_DURATION_MS} then auto-hides (C3 #14). Copy stays available
+ * and schedules a best-effort clipboard clear. **This is visual protection only**
+ * — the plaintext still lives in the appointment-detail cache (see apps/pwa
+ * CLAUDE.md §5); real protection would need backend scoping, which is out of
+ * scope here.
+ */
+function CredentialRow({ label, value, testId }: { label: string; value: string; testId: string }) {
+  const [copied, setCopied] = useState(false);
+  const [revealed, setRevealed] = useState(false);
+  const revealTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Auto-hide timer is cleared on unmount so a revealed value never lingers and
+  // no timer fires after the row is gone.
+  useEffect(() => {
+    return () => {
+      if (revealTimer.current) clearTimeout(revealTimer.current);
+    };
+  }, []);
+
+  const toggleReveal = () => {
+    if (revealTimer.current) {
+      clearTimeout(revealTimer.current);
+      revealTimer.current = null;
+    }
+    const next = !revealed;
+    setRevealed(next);
+    // Scheduling lives outside the state updater so a StrictMode double-invoke
+    // can't leave an orphan timer; a user toggle always runs on a fresh render,
+    // so reading `revealed` from the closure is correct here.
+    if (next) {
+      revealTimer.current = setTimeout(() => setRevealed(false), REVEAL_DURATION_MS);
     }
   };
 
+  const copy = () => {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) return;
+    clipboard
+      .writeText(value)
+      .then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), TIMING.flashMessage);
+      })
+      .catch(() => {
+        // Clipboard unavailable (insecure context) — no-op.
+      });
+    scheduleClipboardClear();
+  };
+
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="flex min-h-touch w-full items-center justify-between gap-3 px-4 py-2.5 text-left"
-      aria-label={`Copy ${label}`}
-      data-testid={testId}
-    >
-      <span className="flex flex-col">
+    <div className="flex min-h-touch w-full items-center justify-between gap-3 px-4 py-2.5" data-testid={testId}>
+      <span className="flex min-w-0 flex-col">
         <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{label}</span>
-        <span className="font-mono text-sm text-foreground">{value}</span>
+        <span
+          className="truncate font-mono text-sm text-foreground"
+          data-testid={`${testId}-value`}
+          aria-label={revealed ? undefined : `${label} hidden`}
+        >
+          {revealed ? value : CREDENTIAL_MASK}
+        </span>
       </span>
-      {copied ? (
-        <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-      ) : (
-        <Copy className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      )}
-    </button>
+      <span className="flex shrink-0 items-center">
+        <button
+          type="button"
+          onClick={toggleReveal}
+          className="inline-flex h-11 w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+          aria-label={revealed ? `Hide ${label}` : `Show ${label}`}
+          aria-pressed={revealed}
+          data-testid={`${testId}-reveal`}
+        >
+          {revealed ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
+          onClick={copy}
+          className="inline-flex h-11 w-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
+          aria-label={`Copy ${label}`}
+          data-testid={`${testId}-copy`}
+        >
+          {copied ? (
+            <Check className="h-4 w-4 text-success" aria-hidden="true" />
+          ) : (
+            <Copy className="h-4 w-4" aria-hidden="true" />
+          )}
+        </button>
+      </span>
+    </div>
   );
 }
 
@@ -85,8 +168,10 @@ function hasValue(value: string | null | undefined): value is string {
 
 /**
  * App credentials the inspector needs on site (e.g. listing-platform logins).
- * Mirrors the contacts card styling. Values are shown in plaintext
- * (live reference) with tap-to-copy for fast on-site entry.
+ * Mirrors the contacts card styling. Credential values are **masked by default**
+ * (eye toggle to reveal for a few seconds, copy stays available) — visual
+ * protection only; the plaintext still lives in the appointment-detail cache
+ * (C3 #14, see apps/pwa CLAUDE.md §4.4).
  */
 export function AppsSection({ apps }: AppsSectionProps) {
   if (!apps || apps.length === 0) return null;

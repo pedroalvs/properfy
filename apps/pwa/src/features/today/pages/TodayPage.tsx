@@ -20,6 +20,7 @@ import { TodayHeader } from '../components/TodayHeader';
 import { NextInspectionCard } from '../components/NextInspectionCard';
 import { ComingUpList } from '../components/ComingUpList';
 import { TomorrowRouteCard } from '../components/TomorrowRouteCard';
+import { OverdueJobsLine } from '../components/OverdueJobsLine';
 
 export function TodayPage() {
   const navigate = useNavigate();
@@ -112,6 +113,8 @@ export function TodayPage() {
           approximate={plan.approximate}
           stale={todayQuery.state === 'STALE'}
         />
+
+        <OverdueJobsLine />
 
         {empty ? (
           <EmptyState
