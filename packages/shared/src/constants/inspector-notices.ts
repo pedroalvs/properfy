@@ -16,6 +16,9 @@ export const SYSTEM_INSPECTOR_NOTICE_TYPES = [
   'APPOINTMENT_AUTO_REJECTED', // T-1 unconfirmed sweep – not critical (in-app + push, no SMS blast)
   'TENANT_CONFIRMED', // C7 #35 – rental tenant confirmed; not critical (push + in-app only)
   'TENANT_CANCELLED', // C7 #35 – rental tenant declined/cancelled; not critical (push + in-app only)
+  'INSPECTOR_DOCUMENT_APPROVED', // D-#27 – a submitted document was approved; not critical
+  'INSPECTOR_DOCUMENT_REJECTED', // D-#27 – a submitted document was rejected (reason in body); not critical
+  'INSPECTOR_DOCUMENT_EXPIRING', // D-#27 – a verified document expires within 30 days; not critical
 ] as const;
 
 export type SystemInspectorNoticeType = (typeof SYSTEM_INSPECTOR_NOTICE_TYPES)[number];
@@ -35,6 +38,11 @@ export const SYSTEM_NOTICE_CRITICALITY: Record<SystemInspectorNoticeType, boolea
   // fallback avoids per-response SMS volume (the deliberate "notification volume" call).
   TENANT_CONFIRMED: false,
   TENANT_CANCELLED: false,
+  // D-#27: document review outcomes + the 30-day expiry reminder are nudges; the
+  // in-app Announcement + push carry them. Not critical (no SMS blast).
+  INSPECTOR_DOCUMENT_APPROVED: false,
+  INSPECTOR_DOCUMENT_REJECTED: false,
+  INSPECTOR_DOCUMENT_EXPIRING: false,
 };
 
 export function isCriticalSystemNoticeType(type: SystemInspectorNoticeType): boolean {

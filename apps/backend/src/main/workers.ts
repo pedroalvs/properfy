@@ -24,6 +24,7 @@ import type { CleanupSessionsWorker } from '../modules/auth/infrastructure/worke
 import type { KeyExpiryCheckWorker } from '../modules/auth/infrastructure/workers/key-expiry-check.worker';
 import type { ExpireFilesWorker } from '../modules/report/infrastructure/workers/expire-files.worker';
 import type { PropertyFileRetentionWorker } from '../modules/property-file/infrastructure/workers/property-file-retention.worker';
+import type { InspectorDocumentExpiryReminderWorker } from '../modules/inspector-document/infrastructure/workers/inspector-document-expiry-reminder.worker';
 import type { GeocodeWorker } from '../modules/property/infrastructure/workers/geocode.worker';
 import type { GeocodeRetryWorker } from '../modules/property/infrastructure/workers/geocode-retry.worker';
 import type { AppointmentImportCommitWorker } from '../modules/appointment/infrastructure/workers/appointment-import-commit.worker';
@@ -78,6 +79,7 @@ export async function registerWorkers(
   sweepTenantEtaDelaysUseCase: SweepTenantEtaDelaysUseCase,
   tenantEtaSettingsReader: IPlatformSettingsReader,
   propertyFileRetentionWorker: PropertyFileRetentionWorker,
+  inspectorDocumentExpiryReminderWorker: InspectorDocumentExpiryReminderWorker,
   computeReliabilitySnapshotsUseCase: ComputeReliabilitySnapshotsUseCase,
   ensureTodaySnapshotUseCase: EnsureTodaySnapshotUseCase,
   runInspectorProgramDailyUseCase: RunInspectorProgramDailyUseCase,
@@ -225,6 +227,14 @@ export async function registerWorkers(
     logger.info({ jobId: job.id }, 'Processing property-file.retention job');
     const result = await propertyFileRetentionWorker.execute();
     logger.info({ jobId: job.id, ...result }, 'Property file retention completed');
+  }));
+
+  // D-#27: daily inspector-document expiry reminder (30 days before) + lapse ops signal.
+  await boss.schedule('inspector-document.expiry-reminder', '10 4 * * *', {}, SYDNEY_TZ);
+  await boss.work('inspector-document.expiry-reminder', withJobMetrics('inspector-document.expiry-reminder', async (job) => {
+    logger.info({ jobId: job.id }, 'Processing inspector-document.expiry-reminder job');
+    const result = await inspectorDocumentExpiryReminderWorker.execute();
+    logger.info({ jobId: job.id, ...result }, 'Inspector document expiry reminder completed');
   }));
 
   await boss.work('property.geocode', withJobMetrics('property.geocode', async (job) => {

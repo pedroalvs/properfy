@@ -134,6 +134,7 @@ async function start() {
       container.tenantEta.sweepTenantEtaDelaysUseCase,
       container.tenantEta.settingsReader,
       container.propertyFileRetentionWorker,
+      container.inspectorDocumentExpiryReminderWorker,
       container.reliability.computeSnapshotsUseCase,
       container.reliability.ensureTodaySnapshotUseCase,
       container.inspectorProgram.runDailyUseCase,

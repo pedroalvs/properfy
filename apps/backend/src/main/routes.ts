@@ -20,6 +20,7 @@ import { registerInspectorExecutionRoutes } from '../modules/inspector-execution
 import { registerDayPlanRoutes } from '../modules/day-plan/interfaces/day-plan.routes';
 import { registerExecutionDensityRoutes } from '../modules/inspector-execution/interfaces/execution-density.routes';
 import { registerPropertyFileRoutes } from '../modules/property-file/interfaces/property-file.routes';
+import { registerInspectorDocumentRoutes } from '../modules/inspector-document/interfaces/inspector-document.routes';
 import { registerPropertyIssueRoutes } from '../modules/property-file/interfaces/property-issue.routes';
 import { registerLiveDayRoutes } from '../modules/live-day/interfaces/live-day.routes';
 import { registerReliabilityRoutes } from '../modules/reliability/interfaces/reliability.routes';
@@ -116,6 +117,7 @@ export async function registerRoutes(
   await registerDayPlanRoutes(app, container.dayPlan);
   await registerExecutionDensityRoutes(app, container.executionDensity);
   await registerPropertyFileRoutes(app, container.propertyFile);
+  await registerInspectorDocumentRoutes(app, container.inspectorDocument);
   await registerPropertyIssueRoutes(app, container.propertyIssue);
   await registerLiveDayRoutes(app, container.liveDay);
   await registerReliabilityRoutes(app, container.reliability);
