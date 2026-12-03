@@ -1,6 +1,6 @@
 import { SystemClock, type Clock } from '../../../../shared/domain/clock';
 import type { IFinancialEntryRepository, InspectorEarningsSummary } from '../../domain/financial-entry.repository';
-import { civilDateInTimezone, parseDateInTimezone, PLATFORM_TIMEZONE } from '../../../../shared/domain/timezone-date';
+import { civilDateInTimezone, parseDateInTimezone, platformWeekBoundaries, PLATFORM_TIMEZONE } from '../../../../shared/domain/timezone-date';
 
 export interface GetInspectorEarningsSummaryInput {
   inspectorId: string;
@@ -28,7 +28,16 @@ export class GetInspectorEarningsSummaryUseCase {
     const startMarker = new Date(Date.UTC(nowYear, nowMonth - 1 - (input.months - 1), 1));
     const monthlyFrom = parseDateInTimezone(startMarker.toISOString().slice(0, 10), PLATFORM_TIMEZONE);
 
-    const raw = await this.entryRepo.getInspectorEarningsSummary(input.inspectorId, monthlyFrom);
+    // "This week" = the current Monday–Sunday week in the platform timezone (Sydney),
+    // as a half-open UTC instant range [weekStart, weekEnd).
+    const { weekStart, weekEnd } = platformWeekBoundaries(this.clock.now());
+
+    const raw = await this.entryRepo.getInspectorEarningsSummary(
+      input.inspectorId,
+      monthlyFrom,
+      weekStart,
+      weekEnd,
+    );
 
     const byMonth = new Map(raw.monthly.map((m) => [m.month, m.total]));
     const monthly: { month: string; total: number }[] = [];

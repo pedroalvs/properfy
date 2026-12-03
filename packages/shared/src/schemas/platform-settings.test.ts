@@ -427,3 +427,28 @@ describe('inspectorProgramSettingSchema', () => {
     expect(resolved.value).toEqual(defaults);
   });
 });
+
+describe('PLATFORM_SETTINGS_REGISTRY.offerExpiry', () => {
+  it('is born disabled — the sweep must be opt-in (C8 #22/#25)', () => {
+    expect(PLATFORM_SETTINGS_REGISTRY.offerExpiry.defaults).toEqual({ enabled: false });
+    expect(PLATFORM_SETTINGS_REGISTRY.offerExpiry.section).toBe('Marketplace offers');
+  });
+
+  it('accepts only a boolean enabled flag', () => {
+    const { schema } = PLATFORM_SETTINGS_REGISTRY.offerExpiry;
+    expect(schema.safeParse({ enabled: true }).success).toBe(true);
+    expect(schema.safeParse({ enabled: false }).success).toBe(true);
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ enabled: 'yes' }).success).toBe(false);
+  });
+
+  it('resolves to the disabled default when nothing is stored', () => {
+    const resolved = resolvePlatformSettingValue('offerExpiry', null);
+    expect(resolved.valid).toBe(true);
+    expect(resolved.value).toEqual({ enabled: false });
+  });
+
+  it('is a registered platform-setting key', () => {
+    expect(isPlatformSettingKey('offerExpiry')).toBe(true);
+  });
+});

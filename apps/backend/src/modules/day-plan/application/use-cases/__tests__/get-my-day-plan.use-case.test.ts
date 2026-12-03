@@ -223,6 +223,24 @@ describe('GetMyDayPlanUseCase', () => {
     expect(byId.get(B)!.rentalTenantNote).toBeNull();
   });
 
+  it('derives the stop alerts set from the candidate (#2)', async () => {
+    reader.candidates = [
+      { ...candidate(A, -33.88, 151.1), hasOpenIssue: true, keyRequired: true, keyLocation: 'Lockbox by the door', hasRestrictions: true },
+      candidate(B, -33.9, 151.2), // no alert inputs → all false
+    ];
+    const res = await makeUseCase(reader, repo).execute({ inspectorId: INSPECTOR_ID, date: DATE });
+    const byId = new Map(res.stops.map((s) => [s.appointmentId, s] as const));
+    expect(byId.get(A)!.alerts).toEqual({ hasOpenIssue: true, keyRequired: true, hasKeyLocation: true, hasRestrictions: true });
+    expect(byId.get(B)!.alerts).toEqual({ hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false });
+  });
+
+  it('treats a blank key-location as no key-location alert (#2)', async () => {
+    reader.candidates = [{ ...candidate(A, -33.88, 151.1), keyLocation: '   ' }, candidate(B, -33.9, 151.2)];
+    const res = await makeUseCase(reader, repo).execute({ inspectorId: INSPECTOR_ID, date: DATE });
+    const byId = new Map(res.stops.map((s) => [s.appointmentId, s] as const));
+    expect(byId.get(A)!.alerts.hasKeyLocation).toBe(false);
+  });
+
   it('returns a fresh plan on the second open without recomputing', async () => {
     const uc = makeUseCase(reader, repo);
     await uc.execute({ inspectorId: INSPECTOR_ID, date: DATE });

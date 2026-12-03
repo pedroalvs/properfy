@@ -186,6 +186,16 @@ export const DEFAULT_INSPECTOR_PROGRAM: InspectorProgramSetting = {
   earlyAccess: { enabled: false, hours: 12, minLevel: InspectorLevel.GOLD, enabledAt: null },
 };
 
+/**
+ * Opt-in stale-offer cleanup (C8 #22/#25). When enabled, a daily platform sweep
+ * hides (unpublishes → DRAFT) PUBLISHED marketplace offers whose Sydney date/window
+ * has elapsed unaccepted, and emails the operational team. Born disabled — nothing
+ * runs until AM/OP enable it. It never cancels/rejects the appointment (the overdue
+ * auto-cancel was deliberately removed); member appointments stay in their status.
+ */
+export const offerExpirySettingSchema = z.object({ enabled: z.boolean() });
+export type OfferExpirySetting = z.infer<typeof offerExpirySettingSchema>;
+
 export const PLATFORM_SETTINGS_REGISTRY = {
   fieldEvents: {
     schema: fieldEventsSettingSchema,
@@ -234,6 +244,11 @@ export const PLATFORM_SETTINGS_REGISTRY = {
     schema: inspectorProgramSettingSchema,
     defaults: DEFAULT_INSPECTOR_PROGRAM,
     section: 'Inspector program',
+  },
+  offerExpiry: {
+    schema: offerExpirySettingSchema,
+    defaults: { enabled: false },
+    section: 'Marketplace offers',
   },
 } as const satisfies Record<string, { schema: z.ZodTypeAny; defaults: unknown; section: string }>;
 
