@@ -1,9 +1,12 @@
 import { type ReactNode, useId } from 'react';
 import { Link } from 'react-router-dom';
-import { KeyRound, MapPin, MessageSquareText } from 'lucide-react';
+import { MapPin, MessageSquareText } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { formatWallTimeRange, formatInstantTime, type DayPlanStop } from '@properfy/shared';
 import { Badge } from '@/components/ui/Badge';
+import { AlertBadges } from '@/components/ui/AlertBadges';
+import { SyncStatusChip } from '@/features/execution/components/SyncStatusChip';
+import { detailNavState } from '@/lib/detail-nav';
 import { formatDriveDuration, formatDistance } from '../lib/format-route';
 import { NavigateButton } from './NavigateButton';
 
@@ -44,12 +47,10 @@ function metaLine(stop: DayPlanStop): string {
 function Chips({ stop }: { stop: DayPlanStop }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      {stop.keyRequired && (
-        <Badge tone="gray">
-          <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-          Key required
-        </Badge>
-      )}
+      {/* D-#2 presence-only alert badges (maintenance / key required / key location /
+          restrictions), distinguishable by icon + shape + colour. `keyRequired` lives
+          here now (it mirrors `stop.keyRequired`), so it is no longer a separate chip. */}
+      <AlertBadges alerts={stop.alerts} />
       {stop.meetingLocation && <Badge tone="gray">{`Meet at: ${stop.meetingLocation}`}</Badge>}
       {stop.waitS > 0 && <Badge tone="blue">{`Wait ${Math.round(stop.waitS / 60)} min for window`}</Badge>}
       {stop.lateS > 0 && <Badge tone="amber">Arrives after window</Badge>}
@@ -83,7 +84,7 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
           executed && 'opacity-60',
         )}
       >
-        <Link to={detailHref} className="flex items-start gap-3 p-3">
+        <Link to={detailHref} state={detailNavState('today')} className="flex items-start gap-3 p-3">
           <span
             aria-hidden="true"
             className="flex h-7 min-w-[28px] shrink-0 items-center justify-center rounded-full bg-primary/10 px-1 text-xs font-bold text-primary"
@@ -125,11 +126,14 @@ export function StopCard({ stop, variant, actions, displayNumber, etaOverride }:
         executed && 'opacity-60',
       )}
     >
-      <Link to={detailHref} className="block p-4 text-left">
+      <Link to={detailHref} state={detailNavState('today')} className="block p-4 text-left">
         <div className="flex items-center justify-between gap-2">
-          <span id={labelId} className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-            {label}
-          </span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span id={labelId} className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+              {label}
+            </span>
+            <SyncStatusChip appointmentId={stop.appointmentId} className="shrink-0" />
+          </div>
           {status && <span className="shrink-0 text-sm font-semibold text-foreground">{status}</span>}
         </div>
         <p className="mt-1 text-base font-bold leading-5 text-foreground">{stop.propertyAddress}</p>

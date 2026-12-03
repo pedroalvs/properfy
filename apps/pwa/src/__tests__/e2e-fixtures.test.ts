@@ -15,6 +15,7 @@ import {
   propertyIssueResponseSchema,
   presignPropertyFileUploadResponseSchema,
   cantDoResponseSchema,
+  inspectorAvailabilityResponseSchema,
 } from '@properfy/shared';
 import {
   INSPECTOR_ME,
@@ -35,6 +36,8 @@ import {
   PROPERTY_ISSUES_WITH_ONE,
   PRESIGN_RESULT,
   CANT_DO_RESULT,
+  AVAILABILITY_TEMPLATE_EMPTY,
+  AUTH_SESSIONS_EMPTY,
 } from '../../tests/e2e/support/fixtures';
 
 /**
@@ -120,6 +123,39 @@ describe('E2E fixtures match the shared response contracts', () => {
     expect(() => propertyIssueResponseSchema.strict().parse(PROPERTY_ISSUE_WITH_PHOTO)).not.toThrow();
     expect(() => presignPropertyFileUploadResponseSchema.strict().parse(PRESIGN_RESULT)).not.toThrow();
     expect(() => cantDoResponseSchema.strict().parse(CANT_DO_RESULT)).not.toThrow();
+  });
+
+  it('AVAILABILITY_TEMPLATE_EMPTY satisfies inspectorAvailabilityResponseSchema (strict)', () => {
+    expect(() => inspectorAvailabilityResponseSchema.strict().parse(AVAILABILITY_TEMPLATE_EMPTY)).not.toThrow();
+  });
+
+  it('AUTH_SESSIONS_EMPTY matches the /v1/auth/sessions payload contract (strict)', () => {
+    // The shared package exports no sessions schema; mirror the api-types path shape
+    // (same pattern as LOGIN_401 below) so the fixture cannot drift from the contract.
+    const sessionSchema = z
+      .object({
+        id: z.string().uuid(),
+        userAgent: z.string().nullable(),
+        ipAddress: z.string().nullable(),
+        lastActiveAt: z.string(),
+        createdAt: z.string(),
+        isCurrent: z.boolean(),
+      })
+      .strict();
+    const sessionsPayloadSchema = z.array(sessionSchema);
+    // The empty default (what the baseline stub serves)...
+    expect(() => sessionsPayloadSchema.parse(AUTH_SESSIONS_EMPTY)).not.toThrow();
+    // ...and a representative item, so the per-session shape is actually pinned.
+    const sample = {
+      id: '00000000-0000-4000-8000-000000000999',
+      userAgent: 'Mozilla/5.0',
+      ipAddress: null,
+      lastActiveAt: '2026-01-01T00:00:00.000Z',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      isCurrent: true,
+    };
+    expect(() => sessionsPayloadSchema.parse([sample])).not.toThrow();
+    expect(sessionsPayloadSchema.safeParse([{ ...sample, legacyField: 1 }]).success).toBe(false);
   });
 
   it('LOGIN_401 matches the error envelope and carries AUTH_INVALID_CREDENTIALS', () => {

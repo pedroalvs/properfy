@@ -1,4 +1,4 @@
-import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test-utils';
 import { EarningsPage } from '../EarningsPage';
 import { api } from '@/services/api';
@@ -20,6 +20,8 @@ const summaryResponse = {
   currency: 'AUD',
   totalApproved: 150,
   nextPayment: 90,
+  weekApproved: 40,
+  weekPending: 15,
   monthly: [
     { month: '2026-02', total: 0 },
     { month: '2026-03', total: 150 },
@@ -57,11 +59,26 @@ describe('EarningsPage', () => {
     });
   });
 
-  it('labels the overview tab honestly (not "This week" for an all-time figure) (#26)', async () => {
+  it('shows the real weekly figure under a "This week" tab, not the all-time total (#26)', async () => {
     renderWithProviders(<EarningsPage />);
-    // The segment shows all-time approved, so it must not promise weekly figures.
-    expect(await screen.findByRole('tab', { name: 'Overview' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'This week' })).toBeNull();
+    // The overview tab is now genuinely weekly (weekApproved = 40), never the all-time total (150).
+    expect(await screen.findByRole('tab', { name: 'This week' })).toBeInTheDocument();
+    const weekCard = await screen.findByTestId('week-approved-card');
+    expect(weekCard).toHaveTextContent(/40\.00/);
+    expect(weekCard).not.toHaveTextContent(/150\.00/);
+    expect(screen.getByTestId('week-pending-card')).toHaveTextContent(/15\.00/);
+  });
+
+  it('moves the all-time approved total to the History tab (#26)', async () => {
+    renderWithProviders(<EarningsPage />);
+    // The all-time figure is not on the weekly overview.
+    await screen.findByTestId('week-approved-card');
+    expect(screen.queryByTestId('all-time-card')).toBeNull();
+    // It is revealed under History: all-time approved (150) and pending/next payment (90).
+    fireEvent.click(screen.getByRole('tab', { name: 'History' }));
+    const allTime = await screen.findByTestId('all-time-card');
+    expect(allTime).toHaveTextContent(/150\.00/);
+    expect(allTime).toHaveTextContent(/90\.00/);
   });
 
   it('renders a back control so Earnings can return to the More hub (#26)', async () => {
@@ -96,14 +113,14 @@ describe('EarningsPage', () => {
     expect(list.className).toContain('minmax(320px,1fr)');
   });
 
-  it('shows the Earnings segment with next-payment, total, chart and invoice CTAs from the summary endpoint', async () => {
+  it('shows the weekly figures, chart and invoice CTAs on the overview, querying months=6', async () => {
     renderWithProviders(<EarningsPage />);
 
     await waitFor(() => {
       expect(screen.getByText('Earnings')).toBeInTheDocument();
-      // Total with Properfy = all-time approved (150); Next payment = pending (90)
-      expect(screen.getByTestId('total-earnings-card')).toHaveTextContent(/150\.00/);
-      expect(screen.getByTestId('next-payment-card')).toHaveTextContent(/90\.00/);
+      // Overview = this week: approved (40) and pending (15), not the all-time total.
+      expect(screen.getByTestId('week-approved-card')).toHaveTextContent(/40\.00/);
+      expect(screen.getByTestId('week-pending-card')).toHaveTextContent(/15\.00/);
     });
     expect(screen.getByTestId('earnings-chart')).toBeInTheDocument();
     expect(screen.getByTestId('request-invoice-cta')).toBeInTheDocument();
@@ -198,8 +215,9 @@ describe('EarningsPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/55\.00/)).toBeInTheDocument();
     });
-    // Both pages remain rendered (appended, not replaced).
-    expect(screen.getByText(/150\.00/)).toBeInTheDocument();
+    // Both pages remain rendered (appended, not replaced) — scoped to the list so the
+    // all-time card's matching total does not ambiguate the match (#26).
+    expect(within(screen.getByTestId('history-list')).getByText(/150\.00/)).toBeInTheDocument();
     expect(screen.queryByTestId('history-load-more')).not.toBeInTheDocument();
   });
 
@@ -275,8 +293,9 @@ describe('EarningsPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('history-load-more-error')).toBeInTheDocument();
     });
-    // Page-1 entries stay rendered despite the failed next page.
-    expect(screen.getByText(/150\.00/)).toBeInTheDocument();
+    // Page-1 entries stay rendered despite the failed next page — scoped to the list
+    // so the all-time card's matching total does not ambiguate the match (#26).
+    expect(within(screen.getByTestId('history-list')).getByText(/150\.00/)).toBeInTheDocument();
 
     // Retry succeeds and appends page 2.
     failNextPage = false;

@@ -43,9 +43,7 @@ export class NotifyInspectorUnableService implements INotifyInspectorUnableServi
   ) {}
 
   async notify(input: NotifyInspectorUnableInput): Promise<void> {
-    const recipients = (await this.userManagementRepo.findActiveByRoles(['OP', 'AM'])).map(
-      (user) => user.email,
-    );
+    const recipients = await this.userManagementRepo.findActiveByRoles(['OP', 'AM']);
     if (recipients.length === 0) {
       this.logger.error(
         { appointmentId: input.appointmentId },
@@ -67,17 +65,27 @@ export class NotifyInspectorUnableService implements INotifyInspectorUnableServi
         this.createNotificationUseCase.execute({
           tenantId: input.tenantId,
           appointmentId: input.appointmentId,
-          recipient,
+          recipient: recipient.email,
           channel: 'EMAIL',
           templateCode: 'INSPECTOR_UNABLE_ALERT',
           payloadJson,
         }),
       ),
     );
-    for (const [index, settled] of results.entries()) {
-      if (settled.status === 'rejected') {
+    for (const [index, recipient] of recipients.entries()) {
+      const settled = results[index];
+      if (settled?.status === 'rejected') {
+        // Never log the raw recipient email (PII that the per-subject erasure
+        // workflow cannot reach once buried in log text). The userId plus the
+        // index/count is enough to diagnose which send failed.
         this.logger.error(
-          { appointmentId: input.appointmentId, recipient: recipients[index], error: settled.reason },
+          {
+            appointmentId: input.appointmentId,
+            userId: recipient.id,
+            index,
+            recipientCount: recipients.length,
+            error: settled.reason,
+          },
           'Failed to create inspector unable alert for recipient',
         );
       }

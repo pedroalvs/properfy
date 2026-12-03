@@ -57,6 +57,18 @@ export interface InspectorAppointment {
   restrictions: string | null;
   /** Structured restrictions (detail endpoint only; empty elsewhere). */
   restrictionDetails?: AppointmentRestrictionDetail[];
+  /**
+   * Presence-only alert flags for the card badges (#2) — carried by the schedule
+   * list contract (`inspectorScheduleItemSchema.alerts`), mirroring the day-plan
+   * stop. Optional: the detail endpoint does not carry it, so a detail-mapped
+   * appointment has no alerts (the card simply shows no alert badges).
+   */
+  alerts?: {
+    hasOpenIssue: boolean;
+    keyRequired: boolean;
+    hasKeyLocation: boolean;
+    hasRestrictions: boolean;
+  };
   propertyLatitude: number | null;
   propertyLongitude: number | null;
   /** Property detail attributes (nullable — legacy properties have no values). */

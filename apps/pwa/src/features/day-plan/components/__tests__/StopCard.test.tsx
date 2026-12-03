@@ -50,6 +50,7 @@ describe('StopCard', () => {
           executionStatus: 'IN_PROGRESS',
           executed: true,
           keyRequired: true,
+          alerts: { hasOpenIssue: false, keyRequired: true, hasKeyLocation: false, hasRestrictions: false },
           meetingLocation: 'Front desk',
           waitS: 1500,
           lateS: 900,
@@ -61,6 +62,42 @@ describe('StopCard', () => {
     expect(screen.getByText('Meet at: Front desk')).toBeInTheDocument();
     expect(screen.getByText('Wait 25 min for window')).toBeInTheDocument();
     expect(screen.getByText('Arrives after window')).toBeInTheDocument();
+  });
+
+  it('next variant renders the alert badges from stop.alerts (maintenance, key location, restrictions)', () => {
+    renderWithProviders(
+      <StopCard
+        variant="next"
+        stop={buildStop({
+          alerts: { hasOpenIssue: true, keyRequired: true, hasKeyLocation: true, hasRestrictions: true },
+        })}
+      />,
+    );
+    expect(screen.getByTestId('alert-badge-issue')).toHaveTextContent('Maintenance issue');
+    expect(screen.getByTestId('alert-badge-key-required')).toHaveTextContent('Key required');
+    expect(screen.getByTestId('alert-badge-key-location')).toHaveTextContent('Key location');
+    expect(screen.getByTestId('alert-badge-restrictions')).toHaveTextContent('Access restrictions');
+  });
+
+  it('next variant never leaks restriction text — the badge is presence-only', () => {
+    renderWithProviders(
+      <StopCard
+        variant="next"
+        stop={buildStop({
+          alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: true },
+        })}
+      />,
+    );
+    const badge = screen.getByTestId('alert-badge-restrictions');
+    expect(badge.textContent?.trim()).toBe('Access restrictions');
+  });
+
+  it('next variant shows no alert badges when every alert flag is false', () => {
+    renderWithProviders(<StopCard variant="next" stop={buildStop()} />);
+    expect(screen.queryByTestId('alert-badge-issue')).toBeNull();
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
+    expect(screen.queryByTestId('alert-badge-key-location')).toBeNull();
+    expect(screen.queryByTestId('alert-badge-restrictions')).toBeNull();
   });
 
   it('row variant: number, address, suburb·window, ETA, and body links to the detail', () => {

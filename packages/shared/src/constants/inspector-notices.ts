@@ -4,7 +4,7 @@
  * the multi-tenant exception in the F02-1 spec and CLAUDE.md §7 rule 1.
  */
 
-/** System-generated notice types. F04 raises ROUTE_*; F03 raises COMPLETION_REMINDER; F08 raises PERFORMANCE_MESSAGE; the T-1 sweep raises APPOINTMENT_AUTO_REJECTED. */
+/** System-generated notice types. F04 raises ROUTE_*; F03 raises COMPLETION_REMINDER; F08 raises PERFORMANCE_MESSAGE; the T-1 sweep raises APPOINTMENT_AUTO_REJECTED; the rental-tenant portal raises TENANT_CONFIRMED/TENANT_CANCELLED (C7 #35). */
 export const SYSTEM_INSPECTOR_NOTICE_TYPES = [
   'ROUTE_PUBLISHED', // F04 – critical (D1)
   // F04 – critical (D1). No longer emitted (the operator recalculate route that raised it
@@ -14,6 +14,8 @@ export const SYSTEM_INSPECTOR_NOTICE_TYPES = [
   'COMPLETION_REMINDER', // F03 – critical (D1)
   'PERFORMANCE_MESSAGE', // F08 – never critical (D1)
   'APPOINTMENT_AUTO_REJECTED', // T-1 unconfirmed sweep – not critical (in-app + push, no SMS blast)
+  'TENANT_CONFIRMED', // C7 #35 – rental tenant confirmed; not critical (push + in-app only)
+  'TENANT_CANCELLED', // C7 #35 – rental tenant declined/cancelled; not critical (push + in-app only)
 ] as const;
 
 export type SystemInspectorNoticeType = (typeof SYSTEM_INSPECTOR_NOTICE_TYPES)[number];
@@ -28,6 +30,11 @@ export const SYSTEM_NOTICE_CRITICALITY: Record<SystemInspectorNoticeType, boolea
   // once; a critical notice would fire one SMS per job (bounded by the daily cap).
   // The in-app Announcements entry + push are enough to end the silent removal.
   APPOINTMENT_AUTO_REJECTED: false,
+  // Not critical (C7 #35): the rental tenant confirming/declining is a push-coverage
+  // feature — the in-app Announcement + push are the point. Keeping these off the SMS
+  // fallback avoids per-response SMS volume (the deliberate "notification volume" call).
+  TENANT_CONFIRMED: false,
+  TENANT_CANCELLED: false,
 };
 
 export function isCriticalSystemNoticeType(type: SystemInspectorNoticeType): boolean {

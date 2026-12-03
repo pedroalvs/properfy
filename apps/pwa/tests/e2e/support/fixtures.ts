@@ -51,6 +51,8 @@ export const SCHEDULE_APPOINTMENT = {
   keyRequired: false,
   meetingLocation: null,
   executionStatus: 'NOT_STARTED',
+  // #2 presence-only alert flags carried by the schedule contract.
+  alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
   agencyName: 'Acme Realty',
   propertyAddress: '123 Collins St',
   suburb: 'Melbourne',
@@ -77,6 +79,50 @@ export function makeScheduleMonth(today: string, appointments: ScheduleItem[] = 
 /** `GET /v1/inspector/schedule/month` — inside `{ data }`. inspectorScheduleMonthResponseSchema. */
 export const SCHEDULE_MONTH_EMPTY = makeScheduleMonth(SAMPLE_DATE);
 export const SCHEDULE_MONTH_ONE = makeScheduleMonth(SAMPLE_DATE, [SCHEDULE_APPOINTMENT]);
+
+const AVAILABILITY_OFF = { am: false, pm: false } as const;
+/**
+ * `GET /v1/inspectors/me/availability-template` — inside `{ data }`.
+ * inspectorAvailabilityResponseSchema. Neutral default: every day OFF in both the
+ * weekly template and the overrides, so a boot that reads it (the Profile
+ * availability grid) shows an empty template and no spec changes behaviour.
+ */
+export const AVAILABILITY_TEMPLATE_EMPTY = {
+  template: {
+    mon: AVAILABILITY_OFF,
+    tue: AVAILABILITY_OFF,
+    wed: AVAILABILITY_OFF,
+    thu: AVAILABILITY_OFF,
+    fri: AVAILABILITY_OFF,
+    sat: AVAILABILITY_OFF,
+    sun: AVAILABILITY_OFF,
+  },
+  overrides: {
+    mon: AVAILABILITY_OFF,
+    tue: AVAILABILITY_OFF,
+    wed: AVAILABILITY_OFF,
+    thu: AVAILABILITY_OFF,
+    fri: AVAILABILITY_OFF,
+    sat: AVAILABILITY_OFF,
+    sun: AVAILABILITY_OFF,
+  },
+} as const;
+
+/**
+ * `GET /v1/auth/sessions` payload — inside `{ data }`, a `Session[]`. The shared
+ * package exports no sessions Zod schema (the shape lives in the generated
+ * api-types path), so it is mirrored and strict-parse-pinned in
+ * `src/__tests__/e2e-fixtures.test.ts`. Neutral default = no active sessions, so
+ * the Profile account sessions list shows empty and no spec changes behaviour.
+ */
+export const AUTH_SESSIONS_EMPTY: ReadonlyArray<{
+  id: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  lastActiveAt: string;
+  createdAt: string;
+  isCurrent: boolean;
+}> = [];
 
 /** Item of `GET /v1/marketplace/offers` (`{ data, pagination }`). marketplaceOfferResponseSchema. */
 export const OFFER = {
@@ -359,6 +405,7 @@ export const DAY_PLAN_TODAY = {
       serviceTypeName: 'Routine',
       keyRequired: false,
       meetingLocation: null,
+      alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
       rentalTenantConfirmationStatus: 'CONFIRMED',
       rentalTenantNote: null,
       primaryContact: { name: 'Sam Lee', phone: '+61412345678', role: 'RENTAL_TENANT' },

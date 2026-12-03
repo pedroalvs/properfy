@@ -142,7 +142,8 @@ describe('AppointmentCard — content and structure', () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
     await user.click(screen.getByTestId('appointment-card-apt-1'));
-    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1');
+    // Carries the origin tab so the detail keeps Schedule active / backs out to it (C4 #19).
+    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1', { state: { from: 'schedule' } });
 
     mockNavigate.mockClear();
     await user.click(screen.getByTestId('card-more-actions'));
@@ -166,6 +167,42 @@ describe('AppointmentCard — content and structure', () => {
       expect(screen.queryByTestId('card-more-actions')).not.toBeInTheDocument();
       unmount();
     }
+  });
+
+  it('renders the presence-only alert badges from the alerts contract (D-#2)', () => {
+    renderWithProviders(
+      <AppointmentCard
+        appointment={{
+          ...baseAppointment,
+          alerts: { hasOpenIssue: true, keyRequired: true, hasKeyLocation: true, hasRestrictions: true },
+        }}
+        today={TODAY}
+      />,
+    );
+    expect(screen.getByTestId('alert-badge-issue')).toHaveTextContent('Maintenance issue');
+    expect(screen.getByTestId('alert-badge-key-required')).toHaveTextContent('Key required');
+    expect(screen.getByTestId('alert-badge-key-location')).toHaveTextContent('Key location');
+    const restrictions = screen.getByTestId('alert-badge-restrictions');
+    expect(restrictions).toHaveTextContent('Access restrictions');
+    // Presence-only: never the restriction text.
+    expect(restrictions.textContent?.trim()).toBe('Access restrictions');
+  });
+
+  it('shows no alert badges when alerts are all false or absent', () => {
+    const { rerender } = renderWithProviders(
+      <AppointmentCard
+        appointment={{
+          ...baseAppointment,
+          alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
+        }}
+        today={TODAY}
+      />,
+    );
+    expect(screen.queryByTestId('alert-badge-issue')).toBeNull();
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
+    // Absent alerts (e.g. an appointment mapped from the detail endpoint) must not throw.
+    rerender(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
   });
 });
 

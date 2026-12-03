@@ -274,6 +274,8 @@ describe('PrismaAppointmentRepository property total area', () => {
       // weekly availability onto the list; the double has to mirror that or the
       // mapper reads undefined.
       restrictions: [],
+      // #2 alert input: the filtered `_count.property_issues` — same mirroring rule.
+      _count: { property_issues: 0 },
       property: {
         property_code: 'PROP-001',
         street: '21 King St',
@@ -366,6 +368,44 @@ describe('PrismaAppointmentRepository property total area', () => {
     const rows = await repo.findAll({}, { page: 1, pageSize: 10, sortOrder: 'asc' });
 
     expect(rows[0]!.rentalTenantAvailableSlots).toBeNull();
+  });
+
+  it('derives the #2 presence-only alert inputs from counts and key_location', async () => {
+    const row = makeRow(null);
+    row._count = { property_issues: 2 } as never; // non-deleted issues (filtered in the include)
+    row.restrictions = [{ available_slots_json: null }] as never; // a restriction row exists
+    row.key_location = 'Lockbox 7' as never;
+    findMany.mockResolvedValue([row]);
+    const repo = new PrismaAppointmentRepository(prisma);
+
+    const rows = await repo.findAll({}, { page: 1, pageSize: 10, sortOrder: 'asc' });
+
+    expect(rows[0]!.hasOpenIssue).toBe(true);
+    expect(rows[0]!.hasRestrictions).toBe(true);
+    expect(rows[0]!.hasKeyLocation).toBe(true);
+  });
+
+  it('reports all #2 alert inputs false when there are no issues, restrictions or key location', async () => {
+    findMany.mockResolvedValue([makeRow(null)]); // _count.property_issues: 0, restrictions: [], key_location: null
+    const repo = new PrismaAppointmentRepository(prisma);
+
+    const rows = await repo.findAll({}, { page: 1, pageSize: 10, sortOrder: 'asc' });
+
+    expect(rows[0]!.hasOpenIssue).toBe(false);
+    expect(rows[0]!.hasRestrictions).toBe(false);
+    expect(rows[0]!.hasKeyLocation).toBe(false);
+  });
+
+  it('requests the filtered open-issue count (non-deleted) in the findAll include', async () => {
+    const repo = new PrismaAppointmentRepository(prisma);
+    await repo.findAll({}, { page: 1, pageSize: 10, sortOrder: 'asc' });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          _count: { select: { property_issues: { where: { deleted_at: null } } } },
+        }),
+      }),
+    );
   });
 
   it('selects the active confirmation cycle timestamp', async () => {

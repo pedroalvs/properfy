@@ -156,6 +156,15 @@ export interface AppointmentListItem {
    * read an omission here as "this tenant offered no availability".
    */
   rentalTenantAvailableSlots?: AvailableSlotSchema[] | null;
+  /**
+   * Presence-only alert inputs for the inspector card badges (#2) — mirror the
+   * day-plan stop alerts. `findAll` is the producer (and `findVisibleForInspector`,
+   * which delegates to it). Optional only so the many test fixtures that build this
+   * type need not enumerate them — a missing value means false, never "unknown".
+   */
+  hasOpenIssue?: boolean;
+  hasKeyLocation?: boolean;
+  hasRestrictions?: boolean;
 }
 
 // `ContactFilters`, `ContactListItem`, and `ContactDetail` were retired

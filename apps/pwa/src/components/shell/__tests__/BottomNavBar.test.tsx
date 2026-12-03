@@ -66,6 +66,35 @@ describe('BottomNavBar', () => {
     }
   });
 
+  describe('tab-aware active tab on the shared detail route (C4 #19)', () => {
+    it('keeps the ORIGIN tab active (Today), not Schedule, when the detail was opened from Today', () => {
+      renderWithProviders(<BottomNavBar />, {
+        initialEntries: [{ pathname: '/schedule/apt-1', state: { from: 'today' } }],
+      });
+      expect(screen.getByTestId('nav-today')).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('nav-schedule').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('keeps Schedule active when the detail was opened from Schedule', () => {
+      renderWithProviders(<BottomNavBar />, {
+        initialEntries: [{ pathname: '/schedule/apt-1', state: { from: 'schedule' } }],
+      });
+      expect(screen.getByTestId('nav-schedule')).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('nav-today').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('falls back to the URL (Schedule) on a deep-linked detail with no origin state', () => {
+      renderWithProviders(<BottomNavBar />, { initialEntries: ['/schedule/apt-1'] });
+      expect(screen.getByTestId('nav-schedule')).toHaveAttribute('aria-current', 'page');
+      expect(screen.getByTestId('nav-today').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('still marks Schedule active on the list route (regression)', () => {
+      renderWithProviders(<BottomNavBar />, { initialEntries: ['/schedule'] });
+      expect(screen.getByTestId('nav-schedule')).toHaveAttribute('aria-current', 'page');
+    });
+  });
+
   it('keeps the flat active style — colour only, no pill or ring', () => {
     renderWithProviders(<BottomNavBar />, { initialEntries: ['/today'] });
     const today = screen.getByTestId('nav-today');

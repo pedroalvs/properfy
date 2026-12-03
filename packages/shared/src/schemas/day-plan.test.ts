@@ -19,6 +19,20 @@ describe('dayPlanResponseSchema', () => {
     expect(stopShape.rentalTenantNote.safeParse(null).success).toBe(true);
     expect(stopShape.rentalTenantNote.safeParse(undefined).success).toBe(false);
   });
+
+  it('carries a derived alerts set on each stop (#2)', () => {
+    const stopShape = dayPlanStopSchema.shape;
+    expect(Object.keys(stopShape)).toContain('alerts');
+    const all = { hasOpenIssue: true, keyRequired: true, hasKeyLocation: true, hasRestrictions: true };
+    expect(stopShape.alerts.safeParse(all).success).toBe(true);
+    expect(stopShape.alerts.safeParse({ ...all, hasOpenIssue: false }).success).toBe(true);
+    // All four flags are required; a missing one is rejected.
+    const { hasOpenIssue: _omit, ...missing } = all;
+    expect(stopShape.alerts.safeParse(missing).success).toBe(false);
+    // Unknown keys are stripped (presence-only contract — never the restriction text).
+    const parsed = stopShape.alerts.parse({ ...all, restrictionsText: 'no dogs' });
+    expect(parsed).not.toHaveProperty('restrictionsText');
+  });
 });
 
 describe('previewDayPlanOrderRequestSchema', () => {

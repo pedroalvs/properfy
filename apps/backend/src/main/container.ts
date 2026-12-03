@@ -547,6 +547,9 @@ import { CancelEmptyGroupOnTransitionSubscriber } from '../modules/service-group
 import { ArchiveCompletionRemindersSubscriber } from '../modules/inspector-execution/application/subscribers/archive-completion-reminders.subscriber';
 import { CancelEmptyServiceGroupsUseCase } from '../modules/service-group/application/use-cases/cancel-empty-service-groups.use-case';
 import { CancelEmptyGroupsWorker } from '../modules/service-group/infrastructure/workers/cancel-empty-groups.worker';
+import { ExpireStaleOffersUseCase } from '../modules/service-group/application/use-cases/expire-stale-offers.use-case';
+import { ExpireStaleOffersWorker } from '../modules/service-group/infrastructure/workers/expire-stale-offers.worker';
+import { NotifyOffersExpiredService } from '../modules/service-group/application/services/notify-offers-expired.service';
 import { GetPortalLinkUseCase } from '../modules/rental-tenant-portal/application/use-cases/get-portal-link.use-case';
 import { PrismaConfirmationCycleRepository } from '../modules/appointment/infrastructure/prisma-confirmation-cycle.repository';
 import { ConfirmationCycleService } from '../modules/appointment/application/services/confirmation-cycle.service';
@@ -683,6 +686,7 @@ export interface AppContainer {
   auditRetentionWorker: AuditRetentionWorker;
   rejectUnconfirmedWorker: RejectUnconfirmedWorker;
   cancelEmptyGroupsWorker: CancelEmptyGroupsWorker;
+  expireStaleOffersWorker: ExpireStaleOffersWorker;
 }
 
 export function createContainer(logger: Logger): AppContainer {
@@ -1164,7 +1168,7 @@ export function createContainer(logger: Logger): AppContainer {
   const submitSatisfactionSurveyUseCase = new SubmitSatisfactionSurveyUseCase(satisfactionSurveyRepo, appointmentRepo, rentalTenantPortalActivityRepo, auditService);
 
   const getPortalDataUseCase = new GetPortalDataUseCase(rentalTenantPortalTokenRepo, rentalTenantPortalActivityRepo, appointmentRepo, propertyRepo, serviceTypeRepo, tenantRepo, satisfactionSurveyRepo, inspectorRepo);
-  const confirmAppointmentUseCase = new ConfirmAppointmentUseCase(rentalTenantPortalActivityRepo, appointmentRepo, auditService, notifyOnRentalTenantPortalActionHandler, domainEventBus, rentalTenantPortalTokenRepo, confirmationCycleService, logger);
+  const confirmAppointmentUseCase = new ConfirmAppointmentUseCase(rentalTenantPortalActivityRepo, appointmentRepo, auditService, notifyOnRentalTenantPortalActionHandler, domainEventBus, rentalTenantPortalTokenRepo, confirmationCycleService, logger, publishSystemInspectorNoticeUseCase);
   const updateContactUseCase = new UpdateContactUseCase(rentalTenantPortalActivityRepo, appointmentRepo, auditService, domainEventBus, contactRepo);
   const generatePortalTokenUseCase = new GeneratePortalTokenUseCase(rentalTenantPortalTokenRepo, appointmentRepo, tenantRepo, mintPortalTokenService, auditService, env.TENANT_PORTAL_BASE_URL, createNotificationUseCase, confirmationCycleService, prisma, logger);
   const getPortalLinkUseCase = portalTokenEncrypter
@@ -1222,6 +1226,7 @@ export function createContainer(logger: Logger): AppContainer {
     rentalTenantPortalTokenRepo,
     confirmationCycleService,
     logger,
+    publishSystemInspectorNoticeUseCase,
   );
 
   // Platform settings (F03) — shared registry read through IPlatformSettingsReader.
@@ -2114,6 +2119,17 @@ export function createContainer(logger: Logger): AppContainer {
   );
   const cancelEmptyGroupsWorker = new CancelEmptyGroupsWorker(cancelEmptyServiceGroupsUseCase);
 
+  // Opt-in stale-offer cleanup sweep (C8 #22/#25). Gated by the `offerExpiry`
+  // platform setting (default off); hides expired PUBLISHED offers and emails the
+  // operational team. Never touches the member appointments.
+  const notifyOffersExpiredService = new NotifyOffersExpiredService(
+    userManagementRepo, createNotificationUseCase, logger,
+  );
+  const expireStaleOffersUseCase = new ExpireStaleOffersUseCase(
+    serviceGroupRepo, platformSettingsService, notifyOffersExpiredService, auditService, logger,
+  );
+  const expireStaleOffersWorker = new ExpireStaleOffersWorker(expireStaleOffersUseCase);
+
   // Feature 020 US5: operator control use cases
   const upsertRetentionCategoryUseCase = new UpsertRetentionCategoryUseCase(
     auditRetentionCategoryRepo,
@@ -2642,5 +2658,6 @@ export function createContainer(logger: Logger): AppContainer {
     auditRetentionWorker,
     rejectUnconfirmedWorker,
     cancelEmptyGroupsWorker,
+    expireStaleOffersWorker,
   };
 }
