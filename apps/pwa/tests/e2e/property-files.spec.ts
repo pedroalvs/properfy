@@ -100,6 +100,9 @@ test.describe('Property files — photos on "Can\'t do this job" (F10-3, D18)', 
     const cantDoRequest = page.waitForRequest((r) => r.url().endsWith(CANT_DO_PATH) && r.method() === 'POST');
     const createRequest = page.waitForRequest((r) => r.url().endsWith(ISSUES_PATH) && r.method() === 'POST');
 
+    // "Can't do this job" now lives in the ⋮ overflow menu of the fixed action
+    // bar (C2 #7), so open the menu first.
+    await page.getByTestId('detail-more-actions').click();
     await page.getByTestId('detail-cant-do').click();
     await page.getByLabel("Key didn't work").check();
     await page.locator('input[type="file"]').setInputFiles(FAKE_JPEG);
