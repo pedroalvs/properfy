@@ -12407,7 +12407,9 @@
                                     "ROUTE_CHANGED",
                                     "COMPLETION_REMINDER",
                                     "PERFORMANCE_MESSAGE",
-                                    "APPOINTMENT_AUTO_REJECTED"
+                                    "APPOINTMENT_AUTO_REJECTED",
+                                    "TENANT_CONFIRMED",
+                                    "TENANT_CANCELLED"
                                   ]
                                 }
                               },
@@ -12641,7 +12643,9 @@
                                       "ROUTE_CHANGED",
                                       "COMPLETION_REMINDER",
                                       "PERFORMANCE_MESSAGE",
-                                      "APPOINTMENT_AUTO_REJECTED"
+                                      "APPOINTMENT_AUTO_REJECTED",
+                                      "TENANT_CONFIRMED",
+                                      "TENANT_CANCELLED"
                                     ]
                                   }
                                 },
@@ -12854,7 +12858,9 @@
                                     "ROUTE_CHANGED",
                                     "COMPLETION_REMINDER",
                                     "PERFORMANCE_MESSAGE",
-                                    "APPOINTMENT_AUTO_REJECTED"
+                                    "APPOINTMENT_AUTO_REJECTED",
+                                    "TENANT_CONFIRMED",
+                                    "TENANT_CANCELLED"
                                   ]
                                 }
                               },
@@ -13078,7 +13084,9 @@
                                     "ROUTE_CHANGED",
                                     "COMPLETION_REMINDER",
                                     "PERFORMANCE_MESSAGE",
-                                    "APPOINTMENT_AUTO_REJECTED"
+                                    "APPOINTMENT_AUTO_REJECTED",
+                                    "TENANT_CONFIRMED",
+                                    "TENANT_CANCELLED"
                                   ]
                                 }
                               },

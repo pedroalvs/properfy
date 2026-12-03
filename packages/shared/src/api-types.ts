@@ -5189,7 +5189,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5272,7 +5272,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5341,7 +5341,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5422,7 +5422,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED";
                                 };
                                 author: {
                                     /** @enum {string} */
