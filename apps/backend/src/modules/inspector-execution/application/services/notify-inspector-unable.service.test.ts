@@ -4,7 +4,12 @@ import {
   INSPECTOR_UNABLE_ALERT_PAYLOAD_KEYS,
 } from './notify-inspector-unable.service';
 
-function build(recipients: Array<{ email: string }> = [{ email: 'op@properfy.me' }, { email: 'am@properfy.me' }]) {
+function build(
+  recipients: Array<{ id: string; email: string }> = [
+    { id: 'user-op', email: 'op@properfy.me' },
+    { id: 'user-am', email: 'am@properfy.me' },
+  ],
+) {
   const userManagementRepo = {
     findActiveByRoles: vi.fn().mockResolvedValue(recipients),
   };
@@ -90,5 +95,29 @@ describe('NotifyInspectorUnableService', () => {
       .mockResolvedValueOnce(undefined);
     await expect(ctx.service.notify(input)).resolves.toBeUndefined();
     expect(ctx.logger.error).toHaveBeenCalled();
+  });
+
+  it('logs the failed recipient by userId, never the raw email address', async () => {
+    const ctx = build();
+    ctx.createNotificationUseCase.execute
+      .mockRejectedValueOnce(new Error('smtp down'))
+      .mockResolvedValueOnce(undefined);
+
+    await ctx.service.notify(input);
+
+    expect(ctx.logger.error).toHaveBeenCalledTimes(1);
+    const [logContext] = ctx.logger.error.mock.calls[0] as [Record<string, unknown>, string];
+
+    // The structured error context must not leak the recipient's email (PII).
+    expect(JSON.stringify(logContext)).not.toContain('op@properfy.me');
+    expect(logContext).not.toHaveProperty('recipient');
+
+    // ...but it must still carry a usable identifier to diagnose which send failed.
+    expect(logContext).toMatchObject({
+      userId: 'user-op',
+      index: 0,
+      recipientCount: 2,
+      appointmentId: 'apt-1',
+    });
   });
 });

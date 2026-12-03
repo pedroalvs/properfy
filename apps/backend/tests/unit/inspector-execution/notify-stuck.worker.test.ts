@@ -70,8 +70,8 @@ describe('NotifyStuckInspectionsWorker', () => {
     vi.clearAllMocks();
     notificationRepo.count.mockResolvedValue(0);
     userManagementRepo.findActiveByRoles.mockResolvedValue([
-      { email: 'op@agency.example' },
-      { email: 'am@agency.example' },
+      { id: 'user-op', email: 'op@agency.example' },
+      { id: 'user-am', email: 'am@agency.example' },
     ]);
   });
 
@@ -137,6 +137,37 @@ describe('NotifyStuckInspectionsWorker', () => {
     expect(userManagementRepo.findActiveByRoles).toHaveBeenCalledTimes(1);
     expect(createNotificationUseCase.execute).toHaveBeenCalledTimes(4);
     expect(result).toEqual({ notifiedCount: 2 });
+  });
+
+  it('logs a failed recipient by userId, never the raw email address', async () => {
+    executionRepo.findStuckExecutions.mockResolvedValue([makeStuckExecution()]);
+    appointmentRepo.findById.mockResolvedValue({
+      appointment: { tenantId: 'tenant-1', status: 'SCHEDULED' },
+    });
+    createNotificationUseCase.execute
+      .mockRejectedValueOnce(new Error('smtp down'))
+      .mockResolvedValueOnce({ notificationId: 'notif-1', created: true });
+
+    const worker = makeWorker();
+    await worker.execute();
+
+    const failureCall = logger.error.mock.calls.find(
+      (call) => call[1] === 'Failed to create stuck inspection alert for recipient',
+    );
+    expect(failureCall).toBeDefined();
+    const [logContext] = failureCall as [Record<string, unknown>, string];
+
+    // The structured error context must not leak the recipient's email (PII).
+    expect(JSON.stringify(logContext)).not.toContain('op@agency.example');
+    expect(logContext).not.toHaveProperty('recipient');
+
+    // ...but it must still carry a usable identifier to diagnose which send failed.
+    expect(logContext).toMatchObject({
+      userId: 'user-op',
+      index: 0,
+      recipientCount: 2,
+      appointmentId: 'appt-1',
+    });
   });
 
   it('does not count an execution as notified when every recipient send fails', async () => {
