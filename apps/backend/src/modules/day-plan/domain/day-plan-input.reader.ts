@@ -36,6 +36,17 @@ export interface DayPlanCandidate {
   suburb: string;
   keyRequired: boolean;
   meetingLocation: string | null;
+  /**
+   * Stop-card alert inputs (#2), all reused data — no new "maintenance" field.
+   * Optional so existing fixtures need no change; the reader always sets them and
+   * the response builder defaults each to a "no alert" value when absent.
+   */
+  /** Key-location note (`appointment.key_location`); presence drives the badge. */
+  keyLocation?: string | null;
+  /** The appointment has ≥1 scheduling restriction row (`appointment_restrictions`). */
+  hasRestrictions?: boolean;
+  /** A non-deleted F10 property issue is linked to this appointment. */
+  hasOpenIssue?: boolean;
   rentalTenantConfirmationStatus: string;
   /** The rental tenant's free-text observation from the portal (`appointments.rental_tenant_note`). */
   rentalTenantNote: string | null;
