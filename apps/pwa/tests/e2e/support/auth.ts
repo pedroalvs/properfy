@@ -63,6 +63,12 @@ export { INSPECTOR_ME };
  *     on every `/today` boot. Default = an empty month (`SCHEDULE_MONTH_EMPTY`, zero
  *     `overdueAppointments`) so the overdue line renders nothing and today/schedule
  *     specs stay quiet; the schedule spec overrides it (last route wins).
+ *   - `GET /v1/inspectors/me/documents` — D-#27 mounts `InspectorDocumentsSection` on
+ *     `/profile/documents`, which fetches the inspector's own document submissions on
+ *     load. Un-enveloped (`{ submissions }`, no `{ data }`). Default = empty so the
+ *     Documents screen stays quiet; the inspector-documents spec overrides it (last
+ *     route wins). `stubJson` matches the pathname only, so the `/presign` and
+ *     `/confirm` sub-paths are NOT shadowed.
  */
 export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status?: number }> = [
   { path: '/v1/me', body: INSPECTOR_ME },
@@ -85,6 +91,7 @@ export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status
       },
     },
   },
+  { path: '/v1/inspectors/me/documents', body: { submissions: [] } },
   { path: '/v1/inspectors/me/notices/unread-count', body: { data: { count: 0 } } },
   { path: '/v1/inspectors/me/push-config', body: { data: { vapidPublicKey: null } } },
   { path: '/v1/inspectors/me/push-subscriptions', body: null, status: 204 },
