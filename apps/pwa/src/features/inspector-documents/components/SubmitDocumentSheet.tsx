@@ -65,6 +65,8 @@ export function SubmitDocumentSheet({ open, onOpenChange, documentType, currentS
     if (rejection) {
       setFile(null);
       setFileError(documentFileRejectionMessage(rejection));
+      // Clear the native input so the rejected filename doesn't linger next to the error.
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
     setFileError(null);
@@ -156,7 +158,7 @@ export function SubmitDocumentSheet({ open, onOpenChange, documentType, currentS
           >
             {isSubmitting ? 'Submitting…' : 'Submit for review'}
           </Button>
-          <Button variant="outlined" block onClick={() => onOpenChange(false)}>
+          <Button variant="outlined" block disabled={isSubmitting} onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
         </div>
