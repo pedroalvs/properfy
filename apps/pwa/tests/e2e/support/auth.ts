@@ -7,6 +7,7 @@ import {
   INSPECTOR_ME,
   PROPERTY_FILES_EMPTY,
   PROPERTY_ISSUES_EMPTY,
+  SCHEDULE_MONTH_EMPTY,
 } from './fixtures';
 
 export { INSPECTOR_ME };
@@ -57,6 +58,11 @@ export { INSPECTOR_ME };
  *     shows no active sessions and specs stay quiet; a spec that exercises sessions
  *     overrides it (last route wins). `stubJson` matches the pathname only, so the
  *     `/{sessionId}` DELETE sub-path is not shadowed.
+ *   - `GET /v1/inspector/schedule/month` — C1 mounts the overdue-jobs line on the
+ *     Today screen (`OverdueJobsLine` → `useScheduleMonth`), which fetches the month
+ *     on every `/today` boot. Default = an empty month (`SCHEDULE_MONTH_EMPTY`, zero
+ *     `overdueAppointments`) so the overdue line renders nothing and today/schedule
+ *     specs stay quiet; the schedule spec overrides it (last route wins).
  */
 export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status?: number }> = [
   { path: '/v1/me', body: INSPECTOR_ME },
@@ -65,6 +71,7 @@ export const BASELINE_STUBS: ReadonlyArray<{ path: string; body: unknown; status
   { path: '/v1/property-issues', body: { data: PROPERTY_ISSUES_EMPTY } },
   { path: '/v1/inspectors/me/availability-template', body: { data: AVAILABILITY_TEMPLATE_EMPTY } },
   { path: '/v1/auth/sessions', body: { data: AUTH_SESSIONS_EMPTY } },
+  { path: '/v1/inspector/schedule/month', body: { data: SCHEDULE_MONTH_EMPTY } },
   {
     path: '/v1/inspectors/me',
     body: {

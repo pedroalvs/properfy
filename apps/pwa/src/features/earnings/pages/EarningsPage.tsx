@@ -23,8 +23,9 @@ type Segment = 'earnings' | 'history';
 type BadgeTone = NonNullable<BadgeProps['tone']>;
 
 const SEGMENT_OPTIONS: ReadonlyArray<{ id: Segment; label: string }> = [
-  // "Overview" (not "This week") — the figures here are all-time, not weekly (#26).
-  { id: 'earnings', label: 'Overview' },
+  // "This week" shows the real Monday–Sunday (Sydney) figures from the summary
+  // endpoint; the all-time totals live under History (#26).
+  { id: 'earnings', label: 'This week' },
   { id: 'history', label: 'History' },
 ];
 
@@ -175,19 +176,20 @@ export function EarningsPage() {
           <div className="flex flex-col gap-4 md:grid md:grid-cols-[1.4fr_1fr] md:gap-4 md:items-start" data-testid="earnings-dashboard">
             <div className="flex flex-col gap-4">
             <Card className="flex flex-col gap-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Earnings summary</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">This week</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-btn border border-border p-3" data-testid="total-earnings-card">
+                <div className="rounded-btn border border-border p-3" data-testid="week-approved-card">
                   <Badge tone="green">Approved</Badge>
-                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.totalApproved, currency)}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">All-time approved</p>
+                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.weekApproved, currency)}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Approved this week</p>
                 </div>
-                <div className="rounded-btn border border-border p-3" data-testid="next-payment-card">
+                <div className="rounded-btn border border-border p-3" data-testid="week-pending-card">
                   <Badge tone="amber">Pending review</Badge>
-                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.nextPayment, currency)}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">Pending, awaiting approval</p>
+                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.weekPending, currency)}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Pending this week</p>
                 </div>
               </div>
+              <p className="text-[11px] text-muted-foreground">Monday–Sunday (Sydney). All-time totals are under History.</p>
             </Card>
 
             <div className="flex flex-col gap-2">
@@ -260,6 +262,25 @@ export function EarningsPage() {
 
         {segment === 'history' && (
           <>
+            {summary.data && (
+              // All-time totals live here (#26): the overview above is weekly-only.
+              <Card className="flex flex-col gap-3" data-testid="all-time-card">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">All-time</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-btn border border-border p-3">
+                    <Badge tone="green">Total</Badge>
+                    <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.totalApproved, currency)}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">All-time approved</p>
+                  </div>
+                  <div className="rounded-btn border border-border p-3">
+                    <Badge tone="amber">Next payment</Badge>
+                    <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.nextPayment, currency)}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">Pending, awaiting approval</p>
+                  </div>
+                </div>
+              </Card>
+            )}
+
             {dateFilter}
 
             {history.isLoading && (

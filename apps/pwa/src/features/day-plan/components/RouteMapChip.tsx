@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
+import { detailNavState } from '@/lib/detail-nav';
 import type { RoutePin } from '../hooks/useRoutePins';
 
 interface RouteMapChipProps {
@@ -20,6 +21,7 @@ export function RouteMapChip({ pin, onClose }: RouteMapChipProps) {
         {pin.chip.window && <p className="mt-0.5 text-xs text-muted-foreground">Window {pin.chip.window}</p>}
         <Link
           to={pin.chip.detailHref}
+          state={detailNavState('today')}
           className="mt-1 inline-block text-xs font-semibold text-primary active:underline"
         >
           Open details

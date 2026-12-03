@@ -944,6 +944,8 @@ describe('inspectorEarningsSummaryResponseSchema', () => {
     currency: 'AUD',
     totalApproved: 1500.5,
     nextPayment: 250,
+    weekApproved: 120,
+    weekPending: 45,
     monthly: [
       { month: '2026-06', total: 500 },
       { month: '2026-07', total: 1000.5 },
@@ -954,11 +956,20 @@ describe('inspectorEarningsSummaryResponseSchema', () => {
     expect(inspectorEarningsSummaryResponseSchema.safeParse(valid).success).toBe(true);
   });
 
+  it('requires the weekApproved/weekPending "this week" figures (#26)', () => {
+    for (const field of ['weekApproved', 'weekPending'] as const) {
+      const { [field]: _omit, ...rest } = valid;
+      expect(inspectorEarningsSummaryResponseSchema.safeParse(rest).success).toBe(false);
+    }
+  });
+
   it('accepts a null currency with an empty monthly array', () => {
     const result = inspectorEarningsSummaryResponseSchema.safeParse({
       currency: null,
       totalApproved: 0,
       nextPayment: 0,
+      weekApproved: 0,
+      weekPending: 0,
       monthly: [],
     });
     expect(result.success).toBe(true);

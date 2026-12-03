@@ -35,6 +35,7 @@ import type { SendCompletionRemindersUseCase } from '../modules/inspector-execut
 import type { AuditRetentionWorker } from '../modules/audit/infrastructure/workers/audit-retention.worker';
 import type { RejectUnconfirmedWorker } from '../modules/appointment/infrastructure/workers/reject-unconfirmed.worker';
 import type { CancelEmptyGroupsWorker } from '../modules/service-group/infrastructure/workers/cancel-empty-groups.worker';
+import type { ExpireStaleOffersWorker } from '../modules/service-group/infrastructure/workers/expire-stale-offers.worker';
 import type { Logger } from '../shared/infrastructure/logger';
 import { DlqMonitor } from '../shared/infrastructure/dlq-monitor';
 import { prisma } from '../shared/infrastructure/prisma';
@@ -66,6 +67,7 @@ export async function registerWorkers(
   auditRetentionWorker: AuditRetentionWorker,
   rejectUnconfirmedWorker: RejectUnconfirmedWorker,
   cancelEmptyGroupsWorker: CancelEmptyGroupsWorker,
+  expireStaleOffersWorker: ExpireStaleOffersWorker,
   deliverInspectorNoticeUseCase: DeliverInspectorNoticeUseCase,
   sweepUndeliveredInspectorNoticesUseCase: SweepUndeliveredInspectorNoticesUseCase,
   autoArchiveInspectorNoticesUseCase: AutoArchiveInspectorNoticesUseCase,
@@ -348,6 +350,26 @@ export async function registerWorkers(
     );
   }));
 
+  // Opt-in stale-offer cleanup (C8 #22/#25). Hides PUBLISHED marketplace offers whose
+  // Sydney date/window has elapsed unaccepted and emails the operational team. Gated by
+  // the `offerExpiry` platform setting (default off) — a NO-OP until an AM/OP enables it.
+  // Runs after the empty-group sweep; never touches the member appointments.
+  await boss.schedule('service-group.expire-offers', '35 0 * * *', {}, SYDNEY_TZ);
+  await boss.work('service-group.expire-offers', withJobMetrics('service-group.expire-offers', async (job) => {
+    logger.info({ jobId: job.id }, 'Processing service-group.expire-offers job');
+    const result = await expireStaleOffersWorker.execute();
+    logger.info(
+      {
+        jobId: job.id,
+        enabled: result.enabled,
+        checkedCount: result.checkedCount,
+        hiddenCount: result.hiddenCount,
+        failedCount: result.failedCount,
+      },
+      'Stale-offer sweep completed',
+    );
+  }));
+
   // Inspector notices (F02-1): deliver (enqueued on publish + by the sweep), the 5-min
   // safety sweep, and the daily retention/auto-archive job.
   await boss.work('inspector-notice.deliver', withJobMetrics('inspector-notice.deliver', async (job) => {
@@ -463,7 +485,7 @@ export async function registerWorkers(
     await boss.unschedule('inspector-program.daily');
   }
 
-  logger.info('pg-boss workers registered: report.generate, report.expire-files, notification.send, notification.retry-poll, notification.sms-delivery-poll, notification.dispatch-reminders, notification.dispatch-escalations, auth.cleanup-sessions, auth.check-key-expiry, property.geocode, property.geocode-retry, appointment.import.commit, appointment.import.sweep-abandoned, billing.generate-invoice-file, rental-tenant-portal.expire-tokens, inspection-execution.notify-not-started, inspection-execution.completion-reminder, audit.retention, appointment.reject-unconfirmed, service-group.cancel-empty, inspector-notice.deliver, inspector-notice.delivery-sweep, inspector-notice.auto-archive, day-plan.publish, tenant-eta.morning, tenant-eta.evaluate, tenant-eta.sweep-delays, system.dlq-monitor, reliability.compute-snapshots, reliability.ensure-today, inspector-program.daily');
+  logger.info('pg-boss workers registered: report.generate, report.expire-files, notification.send, notification.retry-poll, notification.sms-delivery-poll, notification.dispatch-reminders, notification.dispatch-escalations, auth.cleanup-sessions, auth.check-key-expiry, property.geocode, property.geocode-retry, appointment.import.commit, appointment.import.sweep-abandoned, billing.generate-invoice-file, rental-tenant-portal.expire-tokens, inspection-execution.notify-not-started, inspection-execution.completion-reminder, audit.retention, appointment.reject-unconfirmed, service-group.cancel-empty, service-group.expire-offers, inspector-notice.deliver, inspector-notice.delivery-sweep, inspector-notice.auto-archive, day-plan.publish, tenant-eta.morning, tenant-eta.evaluate, tenant-eta.sweep-delays, system.dlq-monitor, reliability.compute-snapshots, reliability.ensure-today, inspector-program.daily');
 
   // On startup: backfill today's reliability snapshot if it is missing (F07-2).
   try {

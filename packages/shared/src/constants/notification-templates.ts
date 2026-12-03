@@ -78,6 +78,7 @@ export const PLATFORM_ONLY_TEMPLATE_CODES = [
   'INSPECTOR_GROUP_JOBS_ADDED',
   'TENANT_NOTICE_FORWARDED_AGENCY',
   'INSPECTOR_NOTICE_SMS',
+  'OFFERS_EXPIRED_ALERT',
 ] as const;
 
 export type PlatformOnlyTemplateCode = (typeof PLATFORM_ONLY_TEMPLATE_CODES)[number];
@@ -134,6 +135,7 @@ export const SYSTEM_TEMPLATE_CODES = [
   'REGION_DEACTIVATED',
   'INSPECTION_STUCK_ALERT',
   'INSPECTOR_UNABLE_ALERT',
+  'OFFERS_EXPIRED_ALERT',
 ] as const satisfies readonly (
   | MandatoryTemplateCode
   | PlatformOnlyTemplateCode
@@ -194,6 +196,7 @@ export const PLATFORM_TEMPLATE_CODE_LABELS: Record<PlatformOnlyTemplateCode, str
   INSPECTOR_GROUP_JOBS_ADDED: 'Inspector Group Jobs Added',
   TENANT_NOTICE_FORWARDED_AGENCY: 'Tenant Notice Forwarded to Agency',
   INSPECTOR_NOTICE_SMS: 'Inspector Notice (SMS)',
+  OFFERS_EXPIRED_ALERT: 'Expired Offers Cleanup Alert',
 };
 
 /**
@@ -311,6 +314,9 @@ export const TEMPLATE_TARGETS: Record<
   PASSWORD_RESET: 'USER_ACCOUNT',
   INSPECTION_STUCK_ALERT: 'PLATFORM_OPS',
   INSPECTOR_UNABLE_ALERT: 'PLATFORM_OPS',
+  // Daily stale-offer cleanup digest to the operational team (C8 #22/#25),
+  // dispatched by notify-offers-expired.service.ts.
+  OFFERS_EXPIRED_ALERT: 'PLATFORM_OPS',
   INSPECTOR_GROUP_ASSIGNED: 'INSPECTOR',
   INSPECTOR_GROUP_UNASSIGNED: 'INSPECTOR',
   INSPECTOR_GROUP_RESCHEDULED: 'INSPECTOR',
@@ -367,6 +373,7 @@ export const PROTECTED_TEMPLATE_CLASSIFICATIONS: Record<string, NotificationClas
   PASSWORD_RESET: 'TRANSACTIONAL',
   INSPECTION_STUCK_ALERT: 'TRANSACTIONAL',
   INSPECTOR_UNABLE_ALERT: 'TRANSACTIONAL',
+  OFFERS_EXPIRED_ALERT: 'TRANSACTIONAL',
   INSPECTOR_GROUP_ASSIGNED: 'TRANSACTIONAL',
   INSPECTOR_GROUP_UNASSIGNED: 'TRANSACTIONAL',
   INSPECTOR_GROUP_RESCHEDULED: 'TRANSACTIONAL',
@@ -597,6 +604,13 @@ export const TEMPLATE_VARIABLES: Record<EditableTemplateCode, TemplateVariableSp
     required: [],
     optional: ['appointmentId', 'inspectorName', 'fieldIssueReason', 'fieldIssueNote', 'properfyLogoUrl'],
   },
+  // Daily stale-offer cleanup digest (C8 #22/#25). Payload is hand-built in
+  // notify-offers-expired.service.ts (OFFERS_EXPIRED_ALERT_PAYLOAD_KEYS); `sweepDate`
+  // is the Sydney civil date the sweep ran on. `properfyLogoUrl` comes from the system layout.
+  OFFERS_EXPIRED_ALERT: {
+    required: [],
+    optional: ['expiredOfferCount', 'sweepDate', 'properfyLogoUrl'],
+  },
   INSPECTOR_GROUP_ASSIGNED: {
     required: [],
     optional: ['inspectorName', 'groupCode', 'scheduledDate', 'timeWindow', 'jobCount', 'properfyLogoUrl'],
@@ -697,6 +711,9 @@ export const ALLOWED_VARIABLES = [
   // F06 arrival-time notices: the ±30-min estimate as wall-clock strings.
   'etaFrom',
   'etaTo',
+  // Stale-offer cleanup digest (OFFERS_EXPIRED_ALERT, C8 #22/#25).
+  'expiredOfferCount',
+  'sweepDate',
 ] as const;
 
 export type AllowedVariable = (typeof ALLOWED_VARIABLES)[number];
@@ -764,4 +781,8 @@ export const SAMPLE_DATA: Record<AllowedVariable, string> = {
   // the preview cannot drift from the dispatched text.
   etaFrom: formatWallTime('10:15'),
   etaTo: formatWallTime('11:15'),
+  // OFFERS_EXPIRED_ALERT: how many offers the cleanup hid and the Sydney civil
+  // date it ran on (formatted the same way scheduledDate is, so the preview matches the send).
+  expiredOfferCount: '3',
+  sweepDate: formatCivilDate('2026-04-15'),
 };

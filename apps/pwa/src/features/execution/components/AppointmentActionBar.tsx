@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { MoreVertical, Phone } from 'lucide-react';
+import { Phone } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { Button } from '@/components/ui/Button';
 import { apiGet } from '@/hooks/useApiQuery';
@@ -16,6 +16,7 @@ import { PastTimeConfirmModal } from '@/features/execution/components/PastTimeCo
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
 import { formatCallLabel, type CallContact } from '@/features/day-plan/components/CallContactLink';
+import { MoreActionsMenu } from './MoreActionsMenu';
 import type { InspectorAppointmentDetailResponse } from '@/features/schedule/types';
 
 const LOCATION_DENIED_MESSAGE =
@@ -98,26 +99,8 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
   const { showSuccess, showError, showInfo, showWarning } = useSnackbar();
   const actions = useExecutionActions(target.id);
   const [busy, setBusy] = useState<Busy>('idle');
-  const [menuOpen, setMenuOpen] = useState(false);
   const [cantDoOpen, setCantDoOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
 
   const phase = actions.state.phase;
   const inProgress = actions.isRestored && IN_PROGRESS_PHASES.includes(phase);
@@ -201,12 +184,6 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
             ? 'Check out'
             : 'Check in';
 
-  const openSheet = (which: 'cant-do' | 'late') => {
-    setMenuOpen(false);
-    if (which === 'cant-do') setCantDoOpen(true);
-    else setLateOpen(true);
-  };
-
   const showPrimary = !isDone && actions.isRestored;
   // Only a genuinely FUTURE date blocks check-in. A past-date SCHEDULED job
   // (a future date is neither today nor past its end: !isToday && !pastEnd)
@@ -237,36 +214,16 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
         </div>
       )}
 
-      <div className="relative" ref={menuRef}>
-        <Button
-          variant="outlined"
-          className="min-h-touch min-w-touch px-3"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={`More actions for ${code}`}
-          onClick={() => setMenuOpen((open) => !open)}
-          data-testid="card-more-actions"
-          data-tour="today-more-actions"
-        >
-          <MoreVertical className="h-5 w-5" aria-hidden="true" />
-        </Button>
-
-        {menuOpen && (
-          <div
-            role="menu"
-            aria-label={`Actions for ${code}`}
-            // Opens upward (bottom-full) so the menu stays inside the card body
-            // and is not clipped by the card's overflow-hidden — the kebab sits
-            // in the bottom action row, so a downward menu bled past the edge.
-            className="absolute bottom-full right-0 z-50 mb-1 w-56 overflow-hidden rounded-card border border-border bg-card shadow-lg"
-          >
+      <MoreActionsMenu label={code} triggerTestId="card-more-actions" triggerTourId="today-more-actions">
+        {(close) => (
+          <>
             {callContact?.phone && (
               <a
                 role="menuitem"
                 href={`tel:${callContact.phone}`}
                 aria-label={formatCallLabel(callContact)}
                 className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-foreground hover:bg-muted"
-                onClick={() => setMenuOpen(false)}
+                onClick={close}
               >
                 <Phone className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 {formatCallLabel(callContact)}
@@ -277,7 +234,10 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
                 type="button"
                 role="menuitem"
                 className="block w-full px-4 py-3 text-left text-sm text-foreground hover:bg-muted"
-                onClick={() => openSheet('late')}
+                onClick={() => {
+                  close();
+                  setLateOpen(true);
+                }}
               >
                 Running late
               </button>
@@ -288,13 +248,16 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
               className={cn(
                 'block w-full px-4 py-3 text-left text-sm font-semibold text-destructive hover:bg-muted',
               )}
-              onClick={() => openSheet('cant-do')}
+              onClick={() => {
+                close();
+                setCantDoOpen(true);
+              }}
             >
               Can&apos;t do this job
             </button>
-          </div>
+          </>
         )}
-      </div>
+      </MoreActionsMenu>
 
       {actions.confirmStep === 'SYNC' && (
         <SyncConfirmModal onConfirm={actions.confirmSync} onCancel={actions.cancelConfirm} />
@@ -317,7 +280,9 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
         appointmentCode={code}
         propertyAddress={target.propertyAddress}
         timeSlotStart={target.timeSlotStart}
+        timeSlotEnd={target.timeSlotEnd}
         publishedServiceStartAt={target.publishedServiceStartAt}
+        tenantPhone={callContact?.phone}
       />
     </div>
   );
