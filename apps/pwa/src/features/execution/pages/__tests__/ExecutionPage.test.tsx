@@ -54,6 +54,16 @@ vi.mock('../../hooks/useFinishInspection', () => ({
   useFinishInspection: vi.fn(),
 }));
 
+// The real useExecutionActions runs here; stub the report-sync declare so the
+// "No" check-out path doesn't reach the network (#8 Onda D).
+const mockDeclareReportSyncMutateAsync = vi.fn();
+vi.mock('@/features/report-sync/hooks/useReportSync', () => ({
+  useDeclareReportSyncPending: () => ({
+    mutateAsync: mockDeclareReportSyncMutateAsync,
+    isPending: false,
+  }),
+}));
+
 vi.mock('../../components/PreStartPanel', () => ({
   PreStartPanel: ({ onStart }: { onStart: (location: { latitude: number; longitude: number; capturedAt: string }) => void }) => (
     <button
@@ -137,6 +147,7 @@ describe('ExecutionPage', () => {
   beforeEach(() => {
     mockStartMutateAsync.mockReset();
     mockFinishMutateAsync.mockReset();
+    mockDeclareReportSyncMutateAsync.mockReset().mockResolvedValue(undefined);
     mockShowError.mockReset();
     mockShowInfo.mockReset();
     mockUseBlocker.mockClear();
@@ -555,20 +566,31 @@ describe('ExecutionPage', () => {
       expect(screen.queryByTestId('past-time-confirm-modal')).not.toBeInTheDocument();
     });
 
-    it('cancels submission and guides the inspector when sync is declined', async () => {
+    it('completes the job and flags the report awaiting sync when sync is declined (#8)', async () => {
       const user = userEvent.setup();
+      const updateState = vi.fn();
+      mockUseLocalExecutionState.mockReturnValue({
+        state: finishingState,
+        updateState,
+        clearState: vi.fn(),
+        isRestored: true,
+      });
       mockAppointment({ jobDetails: { inspectionAppLink } });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
       await user.click(screen.getByTestId('sync-confirm-no'));
 
+      // "No" no longer blocks: the modal closes, the job finishes AND the report is
+      // flagged awaiting sync.
       expect(screen.queryByTestId('sync-confirm-modal')).not.toBeInTheDocument();
-      expect(mockFinishMutateAsync).not.toHaveBeenCalled();
-      expect(mockShowInfo).toHaveBeenCalledWith(
-        'Sync the inspection in the Inspection App before completing.',
+      await waitFor(() => expect(mockFinishMutateAsync).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(updateState).toHaveBeenCalledWith(
+          expect.objectContaining({ phase: 'DONE', pendingSync: false, errorMessage: null }),
+        ),
       );
-      expect(screen.getByTestId('mock-submit-button')).toBeInTheDocument();
+      await waitFor(() => expect(mockDeclareReportSyncMutateAsync).toHaveBeenCalledWith('apt-1'));
     });
 
     it('chains sync confirmation into the past-time warning when the window has passed', async () => {

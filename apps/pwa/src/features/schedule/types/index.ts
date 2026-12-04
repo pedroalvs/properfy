@@ -97,6 +97,13 @@ export interface InspectorAppointment {
    * reference then falls back to `timeSlotStart`. Read defensively (optional).
    */
   publishedServiceStartAt?: string | null;
+  /**
+   * External report "awaiting sync" marker (#8 Onda D, detail endpoint only).
+   * Set (with its declared-at instant) when the job finished with its external
+   * report not yet synced; `null`/absent otherwise. Drives the detail
+   * "Awaiting sync" banner + "Mark as synced" action.
+   */
+  reportSyncPending?: { declaredAt: string } | null;
 }
 
 export interface InspectorScheduleDayResponse {
@@ -188,6 +195,7 @@ export interface InspectorAppointmentDetailResponse {
     geofence?: InspectorGeofence;
     lastFieldIssue?: InspectorLastFieldIssue | null;
     publishedServiceStartAt?: string | null;
+    reportSyncPending?: { declaredAt: string } | null;
   };
 }
 
