@@ -26,6 +26,13 @@ export interface InspectionExecutionProps {
   geofenceRadiusMeters?: number | null;
   /** Set when a check-in was abandoned (inspector reported can't-do after check-in). */
   abandonedAt?: Date | null;
+  /**
+   * External report "awaiting sync" marker (#8). Set when the inspector declared the
+   * external Inspection App report not-yet-synced; `report_sync_cleared_at` is set when
+   * it is cleared. "Currently awaiting sync" = pendingAt !== null && clearedAt === null.
+   */
+  reportSyncPendingAt?: Date | null;
+  reportSyncClearedAt?: Date | null;
 }
 
 export class InspectionExecutionEntity extends BaseEntity {
@@ -50,6 +57,8 @@ export class InspectionExecutionEntity extends BaseEntity {
   /** Snapshot of the applied radius at check-in; null only for pre-F03 rows. */
   readonly geofenceRadiusMeters: number | null;
   readonly abandonedAt: Date | null;
+  readonly reportSyncPendingAt: Date | null;
+  readonly reportSyncClearedAt: Date | null;
 
   constructor(props: InspectionExecutionProps) {
     super(props.id, props.createdAt, props.updatedAt);
@@ -73,6 +82,16 @@ export class InspectionExecutionEntity extends BaseEntity {
     this.finishOutOfRadius = props.finishOutOfRadius ?? false;
     this.geofenceRadiusMeters = props.geofenceRadiusMeters ?? null;
     this.abandonedAt = props.abandonedAt ?? null;
+    this.reportSyncPendingAt = props.reportSyncPendingAt ?? null;
+    this.reportSyncClearedAt = props.reportSyncClearedAt ?? null;
+  }
+
+  /**
+   * The external report is currently awaiting sync (#8): declared and not yet cleared.
+   * Orthogonal to the appointment status — a DONE job can still be awaiting sync.
+   */
+  isReportSyncPending(): boolean {
+    return this.reportSyncPendingAt !== null && this.reportSyncClearedAt === null;
   }
 
   isFinished(): boolean {

@@ -383,6 +383,19 @@ export const ROLE_ACTION_MATRIX: Record<string, RoleMatrixEntry> = {
   'inspector_program.view_own': {
     roles: ['INSP'],
   },
+
+  // ── Report sync "awaiting sync" (#8 Onda D, platform-scoped ops surface) ──
+  // AM/OP (cross-tenant, platform-wide) see the ops list of jobs awaiting external
+  // report sync and may clear the marker. Agencies never reach this surface (the
+  // list carries the inspector's name — ops QA only). The inspector declares/clears
+  // the marker on its OWN jobs via own-scope (actor.inspectorId), NOT via a matrix
+  // key — there is no cross-inspector INSP action.
+  'report_sync.view': {
+    roles: ['AM', 'OP'],
+  },
+  'report_sync.resolve': {
+    roles: ['AM', 'OP'],
+  },
 } as const;
 
 /** All action keys in the matrix */

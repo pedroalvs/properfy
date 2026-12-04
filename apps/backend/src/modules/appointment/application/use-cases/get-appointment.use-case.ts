@@ -3,6 +3,7 @@ import { ForbiddenError } from '../../../../shared/domain/errors';
 import type { AuthorizationService } from '../../../../shared/domain/authorization.service';
 import type { IAppointmentRepository, AppointmentWithRelations } from '../../domain/appointment.repository';
 import type { IInspectorFieldEventRepository } from '../../../inspector-execution/domain/inspector-field-event.repository';
+import type { IInspectionExecutionRepository } from '../../../inspector-execution/domain/inspection-execution.repository';
 import type { IPropertyFileCountReader } from '../../../property-file/domain/property-file.repository';
 import type { LatestCantDo } from '../../../inspector-execution/domain/inspector-field-event.entity';
 import type { IAppCredentialRepository } from '../../../app-credential/domain/app-credential.repository';
@@ -117,6 +118,11 @@ export interface GetAppointmentOutput {
   inspectorIssue: InspectorIssue | null;
   /** Per-type counts of non-deleted READY property files on this appointment (F10 C.9). */
   fileCounts: FileCounts;
+  /**
+   * External report "awaiting sync" marker (#8). Set only on a DONE job an inspector
+   * flagged as not-yet-synced to the external app; null otherwise.
+   */
+  reportSyncPending: { declaredAt: string } | null;
 }
 
 /** Map the latest CANT_DO projection to the `inspectorIssue` wire shape (F03). */
@@ -136,6 +142,7 @@ function mapToOutput(
   apps: AppointmentApp[],
   inspectorIssue: InspectorIssue | null,
   fileCounts: FileCounts,
+  reportSyncPending: { declaredAt: string } | null,
 ): GetAppointmentOutput {
   const { appointment, contact, restrictions } = found;
   const prefix = found.tenantAppointmentCodePrefix ?? 'INS';
@@ -234,6 +241,7 @@ function mapToOutput(
     apps,
     inspectorIssue,
     fileCounts,
+    reportSyncPending,
   };
 }
 
@@ -252,6 +260,8 @@ export class GetAppointmentUseCase {
     private readonly appCredentialRepo?: IAppCredentialRepository,
     private readonly fieldEventRepo?: IInspectorFieldEventRepository,
     private readonly fileCountReader?: IPropertyFileCountReader,
+    /** #8: serves the external report "awaiting sync" marker on a DONE appointment. */
+    private readonly executionRepo?: IInspectionExecutionRepository,
   ) {}
 
   async execute(input: GetAppointmentInput): Promise<GetAppointmentOutput> {
@@ -319,6 +329,15 @@ export class GetAppointmentUseCase {
         )
       : EMPTY_FILE_COUNTS;
 
-    return mapToOutput(found, apps, toInspectorIssue(latestCantDo), fileCounts);
+    // #8: the awaiting-sync marker is only ever set on a DONE job, so read it only then.
+    let reportSyncPending: { declaredAt: string } | null = null;
+    if (this.executionRepo && found.appointment.status === 'DONE') {
+      const execution = await this.executionRepo.findByAppointmentId(found.appointment.id);
+      if (execution?.isReportSyncPending() && execution.reportSyncPendingAt) {
+        reportSyncPending = { declaredAt: execution.reportSyncPendingAt.toISOString() };
+      }
+    }
+
+    return mapToOutput(found, apps, toInspectorIssue(latestCantDo), fileCounts, reportSyncPending);
   }
 }

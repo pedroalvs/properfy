@@ -14150,6 +14150,27 @@
                           "additionalProperties": false,
                           "nullable": true
                         },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
                         "createdByUserId": {
                           "type": "string",
                           "format": "uuid"
@@ -14859,6 +14880,27 @@
                               "note",
                               "inspectorName",
                               "occurredAt"
+                            ],
+                            "additionalProperties": false,
+                            "nullable": true
+                          },
+                          "reportSyncPending": {
+                            "type": "object",
+                            "properties": {
+                              "declaredAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "declaredAt"
                             ],
                             "additionalProperties": false,
                             "nullable": true
@@ -15703,6 +15745,27 @@
                           "additionalProperties": false,
                           "nullable": true
                         },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
                         "createdByUserId": {
                           "type": "string",
                           "format": "uuid"
@@ -16460,6 +16523,27 @@
                             "note",
                             "inspectorName",
                             "occurredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
                           ],
                           "additionalProperties": false,
                           "nullable": true
@@ -24301,6 +24385,11 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "reportSyncPendingCount": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "default": 0
                         }
                       },
                       "required": [
@@ -25023,6 +25112,27 @@
                             "reason",
                             "note",
                             "occurredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
                           ],
                           "additionalProperties": false,
                           "nullable": true
@@ -25891,6 +26001,213 @@
                         "referenceAt",
                         "referenceSource",
                         "estimatedArrivalAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspector/report-sync-pending": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "appointmentId": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "appointmentCode": {
+                                "type": "string"
+                              },
+                              "propertyAddress": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "suburb": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "declaredAt": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "appointmentId",
+                              "appointmentCode",
+                              "propertyAddress",
+                              "suburb",
+                              "declaredAt"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/inspector/appointments/{appointmentId}/report-sync-pending": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "appointmentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "appointmentId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "appointmentId",
+                        "reportSyncPending"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "appointmentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "appointmentId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "appointmentId",
+                        "reportSyncPending"
                       ],
                       "additionalProperties": false
                     }
@@ -31022,6 +31339,222 @@
                         "totalExecutions",
                         "excludedWithoutCoordinates",
                         "truncated"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/report-sync-pending": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            },
+            "in": "query",
+            "name": "pageSize",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "sortBy",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "desc"
+            },
+            "in": "query",
+            "name": "sortOrder",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "appointmentId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "appointmentCode": {
+                            "type": "string"
+                          },
+                          "agencyName": {
+                            "type": "string"
+                          },
+                          "inspectorId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "nullable": true
+                          },
+                          "inspectorName": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "propertyAddress": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "declaredAt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            ]
+                          },
+                          "elapsedMinutes": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "appointmentId",
+                          "appointmentCode",
+                          "agencyName",
+                          "inspectorId",
+                          "inspectorName",
+                          "propertyAddress",
+                          "declaredAt",
+                          "elapsedMinutes"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pagination": {
+                      "type": "object",
+                      "properties": {
+                        "page": {
+                          "type": "number"
+                        },
+                        "pageSize": {
+                          "type": "number"
+                        },
+                        "total": {
+                          "type": "number"
+                        },
+                        "totalPages": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "page",
+                        "pageSize",
+                        "total",
+                        "totalPages"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "data",
+                    "pagination"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/report-sync-pending/{appointmentId}": {
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "appointmentId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "appointmentId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "reportSyncPending": {
+                          "type": "object",
+                          "properties": {
+                            "declaredAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "declaredAt"
+                          ],
+                          "additionalProperties": false,
+                          "nullable": true
+                        }
+                      },
+                      "required": [
+                        "appointmentId",
+                        "reportSyncPending"
                       ],
                       "additionalProperties": false
                     }

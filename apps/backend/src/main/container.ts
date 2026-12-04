@@ -559,6 +559,17 @@ import { RejectUnconfirmedWorker } from '../modules/appointment/infrastructure/w
 import { CancelEmptyGroupService } from '../modules/service-group/application/services/cancel-empty-group.service';
 import { CancelEmptyGroupOnTransitionSubscriber } from '../modules/service-group/application/subscribers/cancel-empty-group-on-transition.subscriber';
 import { ArchiveCompletionRemindersSubscriber } from '../modules/inspector-execution/application/subscribers/archive-completion-reminders.subscriber';
+// Report sync "awaiting sync" tracked state (#8).
+import { PrismaReportSyncReader } from '../modules/inspector-execution/infrastructure/prisma-report-sync.reader';
+import { DeclareReportSyncPendingUseCase } from '../modules/inspector-execution/application/use-cases/declare-report-sync-pending.use-case';
+import { ClearReportSyncPendingUseCase } from '../modules/inspector-execution/application/use-cases/clear-report-sync-pending.use-case';
+import { ListReportSyncPendingUseCase } from '../modules/inspector-execution/application/use-cases/list-report-sync-pending.use-case';
+import { ListInspectorReportSyncPendingUseCase } from '../modules/inspector-execution/application/use-cases/list-inspector-report-sync-pending.use-case';
+import { AlertStuckReportSyncUseCase } from '../modules/inspector-execution/application/use-cases/alert-stuck-report-sync.use-case';
+import { AlertStuckReportSyncWorker } from '../modules/inspector-execution/infrastructure/workers/alert-stuck-report-sync.worker';
+import { NotifyReportSyncStuckService } from '../modules/inspector-execution/application/services/notify-report-sync-stuck.service';
+import { ClearReportSyncOnReopenSubscriber } from '../modules/inspector-execution/application/subscribers/clear-report-sync-on-reopen.subscriber';
+import type { ReportSyncRouteContainer } from '../modules/inspector-execution/interfaces/report-sync.routes';
 import { CancelEmptyServiceGroupsUseCase } from '../modules/service-group/application/use-cases/cancel-empty-service-groups.use-case';
 import { CancelEmptyGroupsWorker } from '../modules/service-group/infrastructure/workers/cancel-empty-groups.worker';
 import { ExpireStaleOffersUseCase } from '../modules/service-group/application/use-cases/expire-stale-offers.use-case';
@@ -652,6 +663,7 @@ export interface AppContainer {
   rentalTenantPortal: RentalTenantPortalRouteContainer;
   inspectorExecution: InspectorExecutionRouteContainer;
   executionDensity: ExecutionDensityRouteContainer;
+  reportSync: ReportSyncRouteContainer;
   reliability: ReliabilityRouteContainer & {
     metricsService: ReliabilityMetricsService;
     indexReader: ReliabilityIndexReader;
@@ -703,6 +715,7 @@ export interface AppContainer {
   rejectUnconfirmedWorker: RejectUnconfirmedWorker;
   cancelEmptyGroupsWorker: CancelEmptyGroupsWorker;
   expireStaleOffersWorker: ExpireStaleOffersWorker;
+  alertStuckReportSyncWorker: AlertStuckReportSyncWorker;
 }
 
 export function createContainer(logger: Logger): AppContainer {
@@ -1071,12 +1084,19 @@ export function createContainer(logger: Logger): AppContainer {
   // the appointment list/detail use cases below read it to flatten `inspectorIssue`
   // (F03). It only needs prisma, so its position is free.
   const inspectorFieldEventRepo = new PrismaInspectorFieldEventRepository(prisma);
+  // Constructed here (only needs prisma) so the AM/OP appointment detail can read the
+  // #8 "awaiting sync" marker; the inspector-execution use cases below reuse this same
+  // instance (the duplicate construction near the other exec repos was removed).
+  const inspectionExecutionRepo = new PrismaInspectionExecutionRepository(prisma);
+  // #8 read model for the "awaiting sync" ops list, the inspector's own list, the
+  // Today count and the QA sweep (joins the execution to appointment/agency/property).
+  const reportSyncReader = new PrismaReportSyncReader(prisma);
   const createFinancialEntriesOnDoneUseCase = new CreateFinancialEntriesOnDoneUseCase(
     appointmentRepo, financialEntryRepo, auditService, idempotencyService, tenantRepo,
   );
   // createAppointmentUseCase is constructed AFTER the service-group use cases below —
   // the INGOING/OUTGOING auto-group step needs create/publish, which need serviceGroupRepo.
-  const getAppointmentUseCase = new GetAppointmentUseCase(appointmentRepo, authorizationService, appCredentialRepo, inspectorFieldEventRepo, propertyFileRepo);
+  const getAppointmentUseCase = new GetAppointmentUseCase(appointmentRepo, authorizationService, appCredentialRepo, inspectorFieldEventRepo, propertyFileRepo, inspectionExecutionRepo);
   const listAppointmentsUseCase = new ListAppointmentsUseCase(appointmentRepo, authorizationService, inspectorFieldEventRepo, propertyIssueRepo);
   const listAppointmentSuburbsUseCase = new ListAppointmentSuburbsUseCase(appointmentRepo, authorizationService);
   // exportAppointmentsUseCase is constructed AFTER the report module below —
@@ -1211,9 +1231,9 @@ export function createContainer(logger: Logger): AppContainer {
   );
 
   // Inspector execution repositories and services
-  const inspectionExecutionRepo = new PrismaInspectionExecutionRepository(prisma);
-  // `inspectorFieldEventRepo` is constructed earlier (near appointmentRepo) so the
-  // appointment list/detail use cases can read it for `inspectorIssue`.
+  // `inspectionExecutionRepo` and `inspectorFieldEventRepo` are constructed earlier
+  // (near appointmentRepo) so the appointment list/detail use cases can read them for
+  // `inspectorIssue` and the #8 "awaiting sync" marker.
   const serviceTypeReaderForExec = new PrismaServiceTypeReader(prisma);
   const contactReaderForExec = new PrismaContactReader(prisma);
   const performCrossCheckUseCase = new PerformCrossCheckUseCase(
@@ -1405,7 +1425,7 @@ export function createContainer(logger: Logger): AppContainer {
 
   // Inspector execution use cases
   const getInspectorScheduleUseCase = new GetInspectorScheduleUseCase(
-    appointmentRepo, inspectionExecutionRepo, authorizationService,
+    appointmentRepo, inspectionExecutionRepo, authorizationService, reportSyncReader,
   );
   const getAppointmentDetailUseCase = new GetAppointmentDetailUseCase(
     appointmentRepo, inspectionExecutionRepo, serviceTypeReaderForExec, authorizationService, tenantRepo, appCredentialRepo,
@@ -1451,6 +1471,28 @@ export function createContainer(logger: Logger): AppContainer {
   const getAppointmentFieldActivityUseCase = new GetAppointmentFieldActivityUseCase(
     appointmentRepo, inspectionExecutionRepo, inspectorFieldEventRepo, inspectorRepo, authorizationService,
   );
+
+  // Report sync "awaiting sync" tracked state (#8): INSP declare/clear/list, AM/OP ops
+  // list/clear, and the QA sweep that alerts the ops team once per stuck report.
+  const declareReportSyncPendingUseCase = new DeclareReportSyncPendingUseCase(
+    inspectionExecutionRepo, appointmentRepo, tenantRepo, authorizationService, auditService,
+  );
+  const clearReportSyncPendingUseCase = new ClearReportSyncPendingUseCase(
+    inspectionExecutionRepo, appointmentRepo, authorizationService, auditService,
+  );
+  const listReportSyncPendingUseCase = new ListReportSyncPendingUseCase(
+    reportSyncReader, authorizationService,
+  );
+  const listInspectorReportSyncPendingUseCase = new ListInspectorReportSyncPendingUseCase(
+    reportSyncReader, authorizationService,
+  );
+  const notifyReportSyncStuckService = new NotifyReportSyncStuckService(
+    userManagementRepo, createNotificationUseCase, logger,
+  );
+  const alertStuckReportSyncUseCase = new AlertStuckReportSyncUseCase(
+    reportSyncReader, inspectionExecutionRepo, platformSettingsService, notifyReportSyncStuckService, logger,
+  );
+  const alertStuckReportSyncWorker = new AlertStuckReportSyncWorker(alertStuckReportSyncUseCase);
   // Execution-density map read (F09-1): aggregation stays in Postgres; the reader
   // has no method that returns a raw coordinate.
   const executionDensityReader = new PrismaExecutionDensityReader(prisma);
@@ -2102,6 +2144,15 @@ export function createContainer(logger: Logger): AppContainer {
     logger,
   ).register(domainEventBus);
 
+  // Clear the #8 "awaiting sync" marker when a DONE job is reopened/re-rejected or its
+  // group inspector is reassigned, so no stale flag survives the change (FR-012).
+  new ClearReportSyncOnReopenSubscriber(
+    inspectionExecutionRepo,
+    serviceGroupRepo,
+    inspectorNoticeClock,
+    logger,
+  ).register(domainEventBus);
+
   // Satisfaction survey: extends the tenant's existing portal token and invites
   // them to rate the inspection once it is marked DONE. Requires the portal token
   // encrypter — without it the raw token cannot be recovered and no link can be
@@ -2476,6 +2527,9 @@ export function createContainer(logger: Logger): AppContainer {
       reopenExecutionUseCase,
       reportCantDoUseCase,
       reportLateNoticeUseCase,
+      declareReportSyncPendingUseCase,
+      clearReportSyncPendingUseCase,
+      listInspectorReportSyncPendingUseCase,
       getMarketplaceOffersUseCase,
       getAvailablePeriodsUseCase,
       getInspectorEarningsSummaryUseCase,
@@ -2486,6 +2540,12 @@ export function createContainer(logger: Logger): AppContainer {
     },
     executionDensity: {
       getExecutionDensityUseCase,
+      jwtService,
+      tenantRepo,
+    },
+    reportSync: {
+      listReportSyncPendingUseCase,
+      clearReportSyncPendingUseCase,
       jwtService,
       tenantRepo,
     },
@@ -2724,5 +2784,6 @@ export function createContainer(logger: Logger): AppContainer {
     rejectUnconfirmedWorker,
     cancelEmptyGroupsWorker,
     expireStaleOffersWorker,
+    alertStuckReportSyncWorker,
   };
 }
