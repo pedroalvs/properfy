@@ -17,6 +17,7 @@ import { CheckOutSummaryModal } from '@/features/execution/components/CheckOutSu
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
 import { formatCallLabel, type CallContact } from '@/features/day-plan/components/CallContactLink';
+import { detailNavState } from '@/lib/detail-nav';
 import { MoreActionsMenu } from './MoreActionsMenu';
 import type { InspectorAppointmentDetailResponse } from '@/features/schedule/types';
 
@@ -200,6 +201,29 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
   // a past date from a future one, which `!isToday` alone cannot.
   const checkInDisabledFuture = !inProgress && !isToday && !pastEnd;
 
+  // #17: a FUTURE job (before its inspection day) is view-only in the list — the
+  // day-only actions (Check in, plus Running late / Can't do in the ⋮) are hidden
+  // and replaced by a single "View details" affordance, in place of the old
+  // action-less disabled green "Check in". A today or past-due (#13) job keeps its
+  // Check in/out + menu. `checkInDisabledFuture` is true only for a future date
+  // (inProgress is impossible there), so it reliably identifies this case.
+  if (checkInDisabledFuture) {
+    return (
+      <div className="flex items-stretch gap-2 border-t border-border px-4 py-3">
+        <Button
+          variant="outlined"
+          block
+          className="min-h-touch"
+          aria-label={`View details ${code}`}
+          onClick={() => navigate(`/schedule/${target.id}`, { state: detailNavState('schedule') })}
+          data-testid="card-view-details"
+        >
+          View details
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-stretch gap-2 border-t border-border px-4 py-3">
       {showPrimary && (
@@ -208,7 +232,7 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
             variant={inProgress ? 'primary' : 'success'}
             block
             className="min-h-touch"
-            disabled={busy !== 'idle' || checkInDisabledFuture}
+            disabled={busy !== 'idle'}
             loading={busy !== 'idle'}
             aria-label={`${inProgress ? 'Check out' : 'Check in'} ${code}`}
             onClick={inProgress ? handleCheckOut : handleCheckIn}
@@ -216,9 +240,6 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
           >
             {primaryLabel}
           </Button>
-          {checkInDisabledFuture && (
-            <span className="text-center text-xs text-muted-foreground">Available on inspection day</span>
-          )}
         </div>
       )}
 

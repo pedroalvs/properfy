@@ -218,10 +218,20 @@ describe('AppointmentCard — check in / out', () => {
     expect(screen.getByTestId('card-primary-action')).toHaveTextContent('Check out');
   });
 
-  it('disables Check in on a future day with an availability note', () => {
+  it('shows "View details" (no Check in / menu) on a future day and navigates to the detail (#17)', async () => {
+    const user = userEvent.setup();
     renderWithProviders(<AppointmentCard appointment={{ ...baseAppointment, scheduledDate: '2099-01-01' }} today={TODAY} />);
-    expect(screen.getByTestId('card-primary-action')).toBeDisabled();
-    expect(screen.getByText('Available on inspection day')).toBeInTheDocument();
+    // A future job is view-only in the list: the action-less green "Check in" is
+    // replaced by a "View details" affordance, and the day-only ⋮ menu is gone.
+    expect(screen.queryByTestId('card-primary-action')).not.toBeInTheDocument();
+    expect(screen.queryByText('Available on inspection day')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('card-more-actions')).not.toBeInTheDocument();
+
+    const viewDetails = screen.getByTestId('card-view-details');
+    expect(viewDetails).toHaveTextContent('View details');
+    mockNavigate.mockClear();
+    await user.click(viewDetails);
+    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1', { state: { from: 'schedule' } });
   });
 
   it('allows Check in on a past-due day so an overdue job can still be completed (#13)', () => {

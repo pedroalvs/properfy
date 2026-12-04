@@ -16,10 +16,10 @@ const ISSUES_PATH = '/v1/property-issues';
 // both account for. tokens.css documents this exact override as the emulation hook.
 const SAFE_AREA_BOTTOM_PX = 34;
 
-// The bar is TALLEST with the "Available on inspection day" sublabel (future date,
-// button disabled) — the worst case the bottom reserve has to clear. A real past
-// date would hide the sublabel and make the bar shorter.
-const FUTURE_SCHEDULED_DATE = '2099-01-15';
+// A PAST-due SCHEDULED job: the detail action bar is shown and the job stays
+// actionable (#13). A FUTURE job now hides the whole bar (#17), so this fixed-bar
+// clearance proof must use a date that actually renders the bar.
+const PAST_SCHEDULED_DATE = '2020-01-15';
 
 /**
  * C2 #7 — the appointment detail's primary action bar is `fixed` above the bottom
@@ -32,7 +32,7 @@ const FUTURE_SCHEDULED_DATE = '2099-01-15';
 async function openDetailOnNotchedPhone(page: Page): Promise<void> {
   await loginAsInspector(page);
   await stubJson(page, `/v1/inspector/appointments/${APPOINTMENT_ID}`, {
-    data: { ...APPOINTMENT_DETAIL, scheduledDate: FUTURE_SCHEDULED_DATE },
+    data: { ...APPOINTMENT_DETAIL, scheduledDate: PAST_SCHEDULED_DATE },
   });
   await stubJson(page, FILES_PATH, { data: PROPERTY_FILES_EMPTY });
   await stubJson(page, ISSUES_PATH, { data: PROPERTY_ISSUES_EMPTY });

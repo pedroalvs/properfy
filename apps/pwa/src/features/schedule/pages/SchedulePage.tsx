@@ -6,7 +6,6 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { PullToRefresh } from '@/components/ui/PullToRefresh';
 import { DaySelectorStrip } from '../components/DaySelectorStrip';
 import { AppointmentDayList } from '../components/AppointmentDayList';
-import { OverdueJobsAccordion } from '../components/OverdueJobsAccordion';
 import { ScheduleOfflineBanner } from '../components/ScheduleOfflineBanner';
 import { FailedSyncBanner } from '@/features/execution/components/FailedSyncBanner';
 import { ScheduleTabs } from '../components/ScheduleTabs';
@@ -28,24 +27,37 @@ import { isScheduleRisk, formatScheduleDate } from '../lib/time-slot';
 
 type Tab = 'upcoming' | 'history';
 
+/** Sentinel selection for the leading "Overdue" slot (not a civil date). */
+const OVERDUE_KEY = 'overdue';
+
 export function SchedulePage() {
   const [searchParams] = useSearchParams();
   const timeZone = useEffectiveTimezone();
   const effectiveToday = useMemo(() => todayInTzDateString(timeZone), [timeZone]);
-  const initialDate = useMemo(() => {
-    const param = searchParams.get('date');
-    if (param) return param;
-    return effectiveToday;
-  }, [searchParams, effectiveToday]);
-  const [selectedDate, setSelectedDate] = useState(initialDate);
+  // #17: selection is either the OVERDUE sentinel or a FUTURE civil date. A
+  // ?date= deep link wins; otherwise the default (chosen once data arrives, in
+  // the effect below) lands on Overdue when present, else the first future day.
+  const [selected, setSelected] = useState<string>(() => searchParams.get('date') ?? OVERDUE_KEY);
 
   const [tab, setTab] = useState<Tab>('upcoming');
   const { isIosSafariEligible, canInstall } = useInstallPrompt();
 
   const { data, isLoading, isError, error, refetch } = useScheduleMonth();
   const today = data?.today ?? effectiveToday;
-  const days = useMemo(() => data?.days.map((day) => day.date) ?? [today], [data?.days, today]);
-  const dayAppointments = useScheduleDay(data?.appointments, selectedDate);
+  // Jobs lists only FUTURE days: today's jobs live on the Today screen (#17),
+  // past-due jobs get the dedicated "Overdue" slot below.
+  const futureDays = useMemo(
+    () => (data?.days ?? []).map((day) => day.date).filter((date) => date > today),
+    [data?.days, today],
+  );
+  const overdueAppointments = useMemo(
+    () => data?.overdueAppointments ?? [],
+    [data?.overdueAppointments],
+  );
+  const hasOverdue = overdueAppointments.length > 0;
+  const isOverdueView = selected === OVERDUE_KEY;
+  const dayAppointments = useScheduleDay(data?.appointments, isOverdueView ? '' : selected);
+  const listAppointments = isOverdueView ? overdueAppointments : dayAppointments;
   const [historyPeriod, setHistoryPeriod] = useState<HistoryPeriod>('24m');
   const history = useScheduleHistory(historyPeriod, tab === 'history');
 
@@ -62,13 +74,13 @@ export function SchedulePage() {
     return () => observer.disconnect();
   }, [tab, hasNextPage, fetchNextPage, history.items.length]);
 
+  // Once data arrives, land on a valid selection: keep a deep-linked future day,
+  // else Overdue when present, else the first future day.
   useEffect(() => {
-    if (!data?.days.length) return;
-    const hasSelectedDate = data.days.some((day) => day.date === selectedDate);
-    if (!hasSelectedDate) {
-      setSelectedDate(data.today);
-    }
-  }, [data?.days, data?.today, selectedDate]);
+    if (!data) return;
+    const valid = selected === OVERDUE_KEY ? hasOverdue : futureDays.includes(selected);
+    if (!valid) setSelected(hasOverdue ? OVERDUE_KEY : (futureDays[0] ?? OVERDUE_KEY));
+  }, [data, selected, hasOverdue, futureDays]);
 
   const appointmentCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -86,27 +98,18 @@ export function SchedulePage() {
     return set;
   }, [data?.days]);
 
-  const isToday = selectedDate === today;
-  const overdueAppointments = useMemo(
-    () => data?.overdueAppointments ?? [],
-    [data?.overdueAppointments],
+  const dayCount = isOverdueView ? overdueAppointments.length : (appointmentCounts[selected] ?? 0);
+  const dayLabel = isOverdueView ? 'Overdue' : formatScheduleDate(selected);
+
+  const riskCount = useMemo(
+    () => (isOverdueView ? 0 : dayAppointments.filter((apt) => isScheduleRisk(apt)).length),
+    [dayAppointments, isOverdueView],
   );
-  const overdueCount = isToday ? overdueAppointments.length : 0;
-  const dayCount = (appointmentCounts[selectedDate] ?? 0) + overdueCount;
-  const dayLabel = isToday ? 'Today' : formatScheduleDate(selectedDate);
-
-  const stuckAppointments = useMemo(() => {
-    if (!isToday) return [];
-    return overdueAppointments;
-  }, [overdueAppointments, isToday]);
-
-  const riskCount = useMemo(() => {
-    return dayAppointments.filter((apt) => isScheduleRisk(apt)).length;
-  }, [dayAppointments]);
 
   const confirmationCounts = useMemo(() => {
     let confirmed = 0;
     let awaiting = 0;
+    if (isOverdueView) return { confirmed, awaiting };
     for (const apt of dayAppointments) {
       if (apt.rentalTenantConfirmation === RentalTenantConfirmationStatus.CONFIRMED) {
         confirmed += 1;
@@ -118,7 +121,7 @@ export function SchedulePage() {
       }
     }
     return { confirmed, awaiting };
-  }, [dayAppointments]);
+  }, [dayAppointments, isOverdueView]);
 
   return (
     <div className="w-full" data-testid="schedule-page">
@@ -150,10 +153,11 @@ export function SchedulePage() {
           )}
 
           <div className="mt-3">
-            {overdueCount > 0 ? (
+            {isOverdueView ? (
               <p className="flex items-center gap-1.5 text-sm font-medium text-destructive">
                 <AlertCircle className="h-4 w-4 shrink-0" />
-                {overdueCount} past date — attend to these first.
+                {dayCount === 1 ? 'This job is' : 'These jobs are'} past date — attend to{' '}
+                {dayCount === 1 ? 'it' : 'them'} first.
               </p>
             ) : riskCount > 0 ? (
               <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -180,11 +184,14 @@ export function SchedulePage() {
       {tab === 'upcoming' && (
         <>
           <DaySelectorStrip
-            days={days}
-            selectedDate={selectedDate}
-            onDaySelect={setSelectedDate}
+            days={futureDays}
+            selectedDate={isOverdueView ? '' : selected}
+            onDaySelect={setSelected}
             appointmentCounts={appointmentCounts}
             urgentDays={urgentDays}
+            overdue={hasOverdue ? { count: overdueAppointments.length } : null}
+            overdueSelected={isOverdueView}
+            onOverdueSelect={() => setSelected(OVERDUE_KEY)}
           />
 
           <div className="px-page-x pt-1">
@@ -207,14 +214,8 @@ export function SchedulePage() {
                 />
               )}
 
-              {!isLoading && !isError && stuckAppointments.length > 0 && (
-                <div className="mb-4 px-page-x">
-                  <OverdueJobsAccordion appointments={stuckAppointments} today={today} />
-                </div>
-              )}
-
               {!isLoading && !isError && (
-                <AppointmentDayList appointments={dayAppointments} today={today} />
+                <AppointmentDayList appointments={listAppointments} today={today} />
               )}
             </div>
           </PullToRefresh>

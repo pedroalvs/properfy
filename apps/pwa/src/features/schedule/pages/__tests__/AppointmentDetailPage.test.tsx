@@ -165,6 +165,19 @@ describe('AppointmentDetailPage', () => {
     expect(screen.getByTestId('appointment-code')).toHaveTextContent('INS-0099');
   });
 
+  it('hides the whole action bar (Check in + Can\'t do) for a future-dated job (#17)', () => {
+    mockUseInspectorAppointment.mockReturnValue({
+      data: { data: { ...appointmentData.data, scheduledDate: '2099-01-01' } },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    });
+    renderPage();
+    // A future job is view-only until its inspection day.
+    expect(screen.queryByTestId('detail-action-bar')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('detail-more-actions')).not.toBeInTheDocument();
+  });
+
   it('keeps the TopBar back chevron hidden on wide (close comes from the pane frame)', () => {
     // On tablet the master is always visible, so the detail hides its back chevron (backHideOnWide)
     // and the TwoPaneLayout frame owns the close. TopBar.test locks that the prop -> md:hidden.
