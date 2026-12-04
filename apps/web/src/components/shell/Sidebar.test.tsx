@@ -160,8 +160,12 @@ describe('filterNavItems — Appointments group', () => {
   const apptGroup = (role: string) =>
     filterNavItems(NAV_ITEMS, role).find((item) => item.label === 'Appointments');
 
-  it.each(['AM', 'OP'])('%s sees Appointments + Service Groups children', (role) => {
-    expect(apptGroup(role)?.submenu?.map((c) => c.to)).toEqual(['/appointments', '/service-groups']);
+  it.each(['AM', 'OP'])('%s sees Appointments + Service Groups + Awaiting sync children', (role) => {
+    expect(apptGroup(role)?.submenu?.map((c) => c.to)).toEqual([
+      '/appointments',
+      '/service-groups',
+      '/report-sync-pending',
+    ]);
   });
 
   it.each(['CL_ADMIN', 'CL_USER'])('%s collapses to a plain Appointments link to /appointments', (role) => {
