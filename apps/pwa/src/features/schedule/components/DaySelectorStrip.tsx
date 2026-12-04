@@ -1,4 +1,5 @@
 import { useRef, useEffect } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { todayInTzDateString } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
@@ -10,6 +11,16 @@ interface DaySelectorStripProps {
   onDaySelect: (date: string) => void;
   appointmentCounts?: Record<string, number>;
   urgentDays?: Set<string>;
+  /**
+   * #17 — a leading "Overdue" chip that takes the slot the current day used to
+   * hold (today's jobs now live on the Today screen, so the Jobs strip lists only
+   * future days). Rendered first, before the days, when supplied with a count; it
+   * is a non-date selection the page tracks separately via `overdueSelected` /
+   * `onOverdueSelect`.
+   */
+  overdue?: { count: number } | null;
+  overdueSelected?: boolean;
+  onOverdueSelect?: () => void;
 }
 
 function formatDayLabel(dateStr: string, timeZone: string): { weekday: string; day: string; isToday: boolean } {
@@ -25,18 +36,28 @@ function formatDayLabel(dateStr: string, timeZone: string): { weekday: string; d
   };
 }
 
-export function DaySelectorStrip({ days, selectedDate, onDaySelect, appointmentCounts, urgentDays }: DaySelectorStripProps) {
+export function DaySelectorStrip({
+  days,
+  selectedDate,
+  onDaySelect,
+  appointmentCounts,
+  urgentDays,
+  overdue,
+  overdueSelected = false,
+  onOverdueSelect,
+}: DaySelectorStripProps) {
   const timeZone = useEffectiveTimezone();
   const scrollRef = useRef<HTMLDivElement>(null);
   const todayRef = useRef<HTMLButtonElement>(null);
   const selectedRef = useRef<HTMLButtonElement>(null);
+  const overdueRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    const target = selectedRef.current ?? todayRef.current;
+    const target = (overdueSelected ? overdueRef.current : selectedRef.current) ?? todayRef.current;
     if (target && typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     }
-  }, []);
+  }, [overdueSelected]);
 
   return (
     <div
@@ -44,6 +65,31 @@ export function DaySelectorStrip({ days, selectedDate, onDaySelect, appointmentC
       className="flex gap-2 overflow-x-auto px-page-x py-3 scrollbar-hide"
       data-testid="day-selector-strip"
     >
+      {overdue && overdue.count > 0 && (
+        <button
+          ref={overdueSelected ? overdueRef : undefined}
+          onClick={() => onOverdueSelect?.()}
+          className={cn(
+            'relative flex min-h-touch min-w-[60px] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-[12px] border px-2 py-1.5 transition-colors',
+            overdueSelected
+              ? 'border-destructive bg-destructive text-destructive-foreground'
+              : 'border-destructive/40 bg-card text-destructive',
+          )}
+          data-testid="day-chip-overdue"
+          aria-pressed={overdueSelected}
+        >
+          <span className="flex items-center gap-0.5 text-[11px] font-semibold">
+            <AlertCircle className="h-3 w-3" aria-hidden="true" />
+            Overdue
+          </span>
+          <span className="text-lg font-extrabold leading-none" data-testid="day-count-overdue">
+            {overdue.count}
+          </span>
+          <span className="sr-only">
+            {overdue.count} {overdue.count === 1 ? 'overdue job' : 'overdue jobs'}
+          </span>
+        </button>
+      )}
       {days.map((dateStr) => {
         const { weekday, day, isToday } = formatDayLabel(dateStr, timeZone);
         const isSelected = dateStr === selectedDate;

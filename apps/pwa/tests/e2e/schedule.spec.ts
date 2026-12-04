@@ -41,9 +41,11 @@ test.describe('Schedule', () => {
 
   // The schedule card shows the appointment code but NOT the property (realty) code,
   // even when the payload carries one. The page reads /v1/inspector/schedule/month.
+  // The Jobs list shows FUTURE days only (#17), so the appointment is dated in the
+  // future — the page defaults to that first future day and renders its card.
   test('appointment card shows the appointment code but not the property code', async ({ page }) => {
     const today = sydneyToday();
-    const appointment = { ...SCHEDULE_APPOINTMENT, scheduledDate: today };
+    const appointment = { ...SCHEDULE_APPOINTMENT, scheduledDate: '2099-01-01' };
     await stubJson(page, '/v1/inspector/schedule/month', {
       data: makeScheduleMonth(today, [appointment]),
     });

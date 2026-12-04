@@ -64,13 +64,19 @@ type ScheduleItem = typeof SCHEDULE_APPOINTMENT;
 
 /** Build an `inspectorScheduleMonthResponseSchema` payload anchored on one civil date. */
 export function makeScheduleMonth(today: string, appointments: ScheduleItem[] = []) {
+  // Derive the day cells from each appointment's own scheduledDate (not a single
+  // `today` bucket) so a future-dated appointment yields a future day — the Jobs
+  // strip lists future days only (#17).
+  const counts = new Map<string, number>();
+  for (const a of appointments) counts.set(a.scheduledDate, (counts.get(a.scheduledDate) ?? 0) + 1);
+  const days = [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, count]) => ({ date, count, hasUrgent: false }));
   return {
     today,
     from: today,
     to: today,
-    days: appointments.length
-      ? [{ date: today, count: appointments.length, hasUrgent: false }]
-      : [],
+    days,
     appointments,
     overdueAppointments: [],
   };

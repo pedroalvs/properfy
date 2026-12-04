@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ClockAlert, Info } from 'lucide-react';
-import { AppointmentStatus, FIELD_ISSUE_REASON_LABELS, type FieldIssueReason } from '@properfy/shared';
+import { AppointmentStatus, FIELD_ISSUE_REASON_LABELS, todayInTzDateString, type FieldIssueReason } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
 import { useAuth } from '@/hooks/useAuth';
 import { MoreActionsMenu } from '@/features/execution/components/MoreActionsMenu';
@@ -86,7 +86,13 @@ export function AppointmentDetailPage() {
     isRestored &&
     ['IN_PROGRESS', 'FINISHING', 'SUBMITTING', 'ERROR'].includes(localExecutionState.phase);
 
-  const showCTA = hasResumableExecution || apt.status === AppointmentStatus.SCHEDULED;
+  // #17: a future job (before its inspection day) is view-only — the day-only
+  // actions (Check in + the ⋮ Running late / Can't do) are hidden until the day.
+  // A today or past-due (#13) job keeps them; a resumable local execution (never
+  // possible for a future date) still wins defensively.
+  const isFutureDay = apt.scheduledDate.slice(0, 10) > todayInTzDateString(timeZone);
+  const showCTA =
+    hasResumableExecution || (apt.status === AppointmentStatus.SCHEDULED && !isFutureDay);
   const flowStyle = FLOW_TYPE_MAP[apt.flowType];
 
   const lastFieldIssue = apt.lastFieldIssue;
