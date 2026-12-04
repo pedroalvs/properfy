@@ -219,4 +219,107 @@ describe('useExecutionActions', () => {
     expect(result.current.confirmStep).toBeNull();
     expect(mockFinishMutateAsync).not.toHaveBeenCalled();
   });
+
+  // #15 — universal check-out summary confirm, opt-in per caller. The card opts in
+  // (a bare check-out would otherwise submit silently); the /execution wizard does
+  // NOT (its FinishingPanel already is the confirm screen), so the summary must not
+  // be forced into requestCheckOut. Omitting `opts` keeps the pre-#15 behaviour.
+  it('requestCheckOut with confirmSummary shows SUMMARY first, then finishes directly on confirm (no link, within window)', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: false });
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(
+        location,
+        { hasInspectionAppLink: false, isPastScheduledEnd: false },
+        { confirmSummary: true },
+      );
+    });
+    expect(result.current.confirmStep).toBe('SUMMARY');
+    expect(mockFinishMutateAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.confirmSummary();
+    });
+
+    expect(result.current.confirmStep).toBeNull();
+    expect(mockFinishMutateAsync).toHaveBeenCalledWith({ appointmentId: 'apt-1', location });
+  });
+
+  it('requestCheckOut with confirmSummary + app link goes SUMMARY → SYNC → finish', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: false });
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(
+        location,
+        { hasInspectionAppLink: true, isPastScheduledEnd: false },
+        { confirmSummary: true },
+      );
+    });
+    expect(result.current.confirmStep).toBe('SUMMARY');
+
+    act(() => {
+      result.current.confirmSummary();
+    });
+    expect(result.current.confirmStep).toBe('SYNC');
+    expect(mockFinishMutateAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.confirmSync();
+    });
+    expect(mockFinishMutateAsync).toHaveBeenCalledWith({ appointmentId: 'apt-1', location });
+  });
+
+  it('requestCheckOut with confirmSummary past the window goes SUMMARY → PAST_TIME → finish', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: false });
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(
+        location,
+        { hasInspectionAppLink: false, isPastScheduledEnd: true },
+        { confirmSummary: true },
+      );
+    });
+    expect(result.current.confirmStep).toBe('SUMMARY');
+
+    act(() => {
+      result.current.confirmSummary();
+    });
+    expect(result.current.confirmStep).toBe('PAST_TIME');
+    expect(mockFinishMutateAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.confirmPastTime();
+    });
+    expect(mockFinishMutateAsync).toHaveBeenCalledWith({ appointmentId: 'apt-1', location });
+  });
+
+  it('cancelConfirm from SUMMARY clears without finishing', () => {
+    mockState = baseState('IN_PROGRESS');
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(
+        location,
+        { hasInspectionAppLink: false, isPastScheduledEnd: false },
+        { confirmSummary: true },
+      );
+    });
+    expect(result.current.confirmStep).toBe('SUMMARY');
+
+    act(() => {
+      result.current.cancelConfirm();
+    });
+
+    expect(result.current.confirmStep).toBeNull();
+    expect(mockFinishMutateAsync).not.toHaveBeenCalled();
+  });
 });

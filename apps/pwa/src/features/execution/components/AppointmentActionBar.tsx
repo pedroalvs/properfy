@@ -13,6 +13,7 @@ import { captureRequiredLocation } from '@/features/execution/lib/geolocation';
 import { isPastScheduledEnd } from '@/features/execution/lib/isPastScheduledEnd';
 import { SyncConfirmModal } from '@/features/execution/components/SyncConfirmModal';
 import { PastTimeConfirmModal } from '@/features/execution/components/PastTimeConfirmModal';
+import { CheckOutSummaryModal } from '@/features/execution/components/CheckOutSummaryModal';
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
 import { formatCallLabel, type CallContact } from '@/features/day-plan/components/CallContactLink';
@@ -165,7 +166,14 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
     }
     try {
       const location = await captureRequiredLocation();
-      actions.requestCheckOut(location, { hasInspectionAppLink, isPastScheduledEnd: pastEnd });
+      // #15 — the card path shows a summary confirm first (a bare card check-out
+      // would otherwise submit silently). The /execution wizard opts out: its
+      // FinishingPanel already is the confirm screen.
+      actions.requestCheckOut(
+        location,
+        { hasInspectionAppLink, isPastScheduledEnd: pastEnd },
+        { confirmSummary: true },
+      );
     } catch {
       showError(LOCATION_DENIED_MESSAGE);
     } finally {
@@ -259,6 +267,16 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
         )}
       </MoreActionsMenu>
 
+      {actions.confirmStep === 'SUMMARY' && (
+        <CheckOutSummaryModal
+          appointmentCode={code}
+          propertyAddress={target.propertyAddress}
+          timeSlotStart={target.timeSlotStart}
+          timeSlotEnd={target.timeSlotEnd}
+          onConfirm={actions.confirmSummary}
+          onCancel={actions.cancelConfirm}
+        />
+      )}
       {actions.confirmStep === 'SYNC' && (
         <SyncConfirmModal onConfirm={actions.confirmSync} onCancel={actions.cancelConfirm} />
       )}

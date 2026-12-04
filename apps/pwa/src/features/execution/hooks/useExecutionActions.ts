@@ -8,7 +8,7 @@ import { useStartInspection } from './useStartInspection';
 import { useFinishInspection } from './useFinishInspection';
 import type { CapturedLocation } from '../types';
 
-export type FinishConfirmStep = 'SYNC' | 'PAST_TIME' | null;
+export type FinishConfirmStep = 'SUMMARY' | 'SYNC' | 'PAST_TIME' | null;
 
 const OFFLINE_CHECKOUT_MESSAGE =
   "You're offline. Check-out saved and will sync automatically.";
@@ -47,7 +47,7 @@ export function useExecutionActions(appointmentId: string) {
   const timeZone = useEffectiveTimezone();
   const { showSuccess, showInfo } = useSnackbar();
   const [confirmStep, setConfirmStep] = useState<FinishConfirmStep>(null);
-  const pendingRef = useRef<{ location: CapturedLocation; isPastScheduledEnd: boolean } | null>(null);
+  const pendingRef = useRef<{ location: CapturedLocation; ctx: CheckOutContext } | null>(null);
 
   // Check-in. Writes IN_PROGRESS only on success — a rejected check-in (e.g. a
   // 422 GEOFENCE_OUT_OF_RADIUS under BLOCK) leaves no local draft and the error
@@ -89,30 +89,51 @@ export function useExecutionActions(appointmentId: string) {
     [appointmentId, finishMutation, updateState, showSuccess, showInfo, timeZone],
   );
 
+  // Advance a pending check-out through the remaining gates: the external-app
+  // SYNC question first, then the past-window confirm, else submit the finish.
+  // Shared by the direct path (requestCheckOut without a summary) and the #15
+  // summary confirm, so the gate order lives in one place.
+  const proceedCheckOut = useCallback(() => {
+    const pending = pendingRef.current;
+    if (!pending) return;
+    if (pending.ctx.hasInspectionAppLink) {
+      setConfirmStep('SYNC');
+      return;
+    }
+    if (pending.ctx.isPastScheduledEnd) {
+      setConfirmStep('PAST_TIME');
+      return;
+    }
+    setConfirmStep(null);
+    pendingRef.current = null;
+    submit(pending.location);
+  }, [submit]);
+
   // Request check-out. Moves IN_PROGRESS → FINISHING (the card comes straight
-  // from IN_PROGRESS; ExecutionPage is already FINISHING), then either asks for a
-  // confirmation (app-sync, past-time) or submits the finish directly.
+  // from IN_PROGRESS; ExecutionPage is already FINISHING), records the pending
+  // finish, then either shows the #15 summary confirm first (opt-in: the card
+  // passes `confirmSummary` so a bare check-out is never a silent submit; the
+  // /execution wizard does NOT, since its FinishingPanel is already the confirm
+  // screen) or proceeds straight through the SYNC/PAST_TIME gates.
   const requestCheckOut = useCallback(
-    (location: CapturedLocation, ctx: CheckOutContext) => {
+    (location: CapturedLocation, ctx: CheckOutContext, opts?: { confirmSummary?: boolean }) => {
       updateState((prev) => (prev.phase === 'IN_PROGRESS' ? { ...prev, phase: 'FINISHING' } : prev));
-      if (ctx.hasInspectionAppLink) {
-        pendingRef.current = { location, isPastScheduledEnd: ctx.isPastScheduledEnd };
-        setConfirmStep('SYNC');
+      pendingRef.current = { location, ctx };
+      if (opts?.confirmSummary) {
+        setConfirmStep('SUMMARY');
         return;
       }
-      if (ctx.isPastScheduledEnd) {
-        pendingRef.current = { location, isPastScheduledEnd: true };
-        setConfirmStep('PAST_TIME');
-        return;
-      }
-      submit(location);
+      proceedCheckOut();
     },
-    [submit, updateState],
+    [proceedCheckOut, updateState],
   );
+
+  // Confirming the #15 summary advances through the same remaining gates.
+  const confirmSummary = proceedCheckOut;
 
   const confirmSync = useCallback(() => {
     const pending = pendingRef.current;
-    if (pending?.isPastScheduledEnd) {
+    if (pending?.ctx.isPastScheduledEnd) {
       setConfirmStep('PAST_TIME');
       return;
     }
@@ -152,6 +173,7 @@ export function useExecutionActions(appointmentId: string) {
     submit,
     retry,
     confirmStep,
+    confirmSummary,
     confirmSync,
     confirmPastTime,
     cancelConfirm,

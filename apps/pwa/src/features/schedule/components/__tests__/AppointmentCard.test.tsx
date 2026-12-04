@@ -64,6 +64,7 @@ function makeActions(phase: string): Record<string, unknown> {
     checkIn: mockCheckIn,
     requestCheckOut: mockRequestCheckOut,
     confirmStep: null,
+    confirmSummary: vi.fn(),
     confirmSync: vi.fn(),
     confirmPastTime: vi.fn(),
     cancelConfirm: vi.fn(),
@@ -320,6 +321,18 @@ describe('AppointmentCard — more actions menu', () => {
     await user.click(screen.getByTestId('card-more-actions'));
     expect(screen.queryByRole('menuitem', { name: 'Running late' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: "Can't do this job" })).toBeInTheDocument();
+  });
+
+  // #15 — a card check-out shows a universal summary confirm before submitting
+  // (the quick card path would otherwise finish silently). The modal reads the
+  // target's code, address and window.
+  it('renders the check-out summary confirm when a card check-out awaits confirmation (#15)', () => {
+    mockActions = makeActions('IN_PROGRESS');
+    mockActions.confirmStep = 'SUMMARY';
+    renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
+    expect(screen.getByTestId('checkout-summary-modal')).toBeInTheDocument();
+    expect(screen.getByText('Check out of INS-0042?')).toBeInTheDocument();
+    expect(screen.getByText('123 Collins St')).toBeInTheDocument();
   });
 
   it('opens the Can\'t do sheet from the menu', async () => {
