@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { MoreVertical } from 'lucide-react';
+import { Phone } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
 import { Button } from '@/components/ui/Button';
 import { apiGet } from '@/hooks/useApiQuery';
@@ -13,8 +13,12 @@ import { captureRequiredLocation } from '@/features/execution/lib/geolocation';
 import { isPastScheduledEnd } from '@/features/execution/lib/isPastScheduledEnd';
 import { SyncConfirmModal } from '@/features/execution/components/SyncConfirmModal';
 import { PastTimeConfirmModal } from '@/features/execution/components/PastTimeConfirmModal';
+import { CheckOutSummaryModal } from '@/features/execution/components/CheckOutSummaryModal';
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
+import { formatCallLabel, type CallContact } from '@/features/day-plan/components/CallContactLink';
+import { detailNavState } from '@/lib/detail-nav';
+import { MoreActionsMenu } from './MoreActionsMenu';
 import type { InspectorAppointmentDetailResponse } from '@/features/schedule/types';
 
 const LOCATION_DENIED_MESSAGE =
@@ -74,6 +78,13 @@ interface AppointmentActionBarProps {
   target: ExecutionActionTarget;
   /** Whether the target is dated today (gate for Check in / Running late). */
   isToday: boolean;
+  /**
+   * Optional primary contact. When it has a phone, a "Call …" item is shown in
+   * the More-actions menu so the Next-inspection card stays lean (the call used
+   * to be a standalone card row). Kept out of `ExecutionActionTarget`, which is
+   * deliberately minimal and execution-only.
+   */
+  callContact?: CallContact | null;
 }
 
 /**
@@ -82,7 +93,7 @@ interface AppointmentActionBarProps {
  * Next-inspection card reuses the exact F03-3 behaviour. Renders no wrapper
  * `<article>`/`<button>`; the host provides the row container.
  */
-export function AppointmentActionBar({ target, isToday }: AppointmentActionBarProps) {
+export function AppointmentActionBar({ target, isToday, callContact }: AppointmentActionBarProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const timeZone = useEffectiveTimezone();
@@ -90,26 +101,8 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
   const { showSuccess, showError, showInfo, showWarning } = useSnackbar();
   const actions = useExecutionActions(target.id);
   const [busy, setBusy] = useState<Busy>('idle');
-  const [menuOpen, setMenuOpen] = useState(false);
   const [cantDoOpen, setCantDoOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setMenuOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
 
   const phase = actions.state.phase;
   const inProgress = actions.isRestored && IN_PROGRESS_PHASES.includes(phase);
@@ -174,7 +167,14 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
     }
     try {
       const location = await captureRequiredLocation();
-      actions.requestCheckOut(location, { hasInspectionAppLink, isPastScheduledEnd: pastEnd });
+      // #15 — the card path shows a summary confirm first (a bare card check-out
+      // would otherwise submit silently). The /execution wizard opts out: its
+      // FinishingPanel already is the confirm screen.
+      actions.requestCheckOut(
+        location,
+        { hasInspectionAppLink, isPastScheduledEnd: pastEnd },
+        { confirmSummary: true },
+      );
     } catch {
       showError(LOCATION_DENIED_MESSAGE);
     } finally {
@@ -193,14 +193,36 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
             ? 'Check out'
             : 'Check in';
 
-  const openSheet = (which: 'cant-do' | 'late') => {
-    setMenuOpen(false);
-    if (which === 'cant-do') setCantDoOpen(true);
-    else setLateOpen(true);
-  };
-
   const showPrimary = !isDone && actions.isRestored;
-  const checkInDisabledFuture = !inProgress && !isToday;
+  // Only a genuinely FUTURE date blocks check-in. A past-date SCHEDULED job
+  // (a future date is neither today nor past its end: !isToday && !pastEnd)
+  // stays actionable so an overdue job can still be checked in/out — the backend
+  // accepts a start/finish after the scheduled day (#13). `pastEnd` distinguishes
+  // a past date from a future one, which `!isToday` alone cannot.
+  const checkInDisabledFuture = !inProgress && !isToday && !pastEnd;
+
+  // #17: a FUTURE job (before its inspection day) is view-only in the list — the
+  // day-only actions (Check in, plus Running late / Can't do in the ⋮) are hidden
+  // and replaced by a single "View details" affordance, in place of the old
+  // action-less disabled green "Check in". A today or past-due (#13) job keeps its
+  // Check in/out + menu. `checkInDisabledFuture` is true only for a future date
+  // (inProgress is impossible there), so it reliably identifies this case.
+  if (checkInDisabledFuture) {
+    return (
+      <div className="flex items-stretch gap-2 border-t border-border px-4 py-3">
+        <Button
+          variant="outlined"
+          block
+          className="min-h-touch"
+          aria-label={`View details ${code}`}
+          onClick={() => navigate(`/schedule/${target.id}`, { state: detailNavState('schedule') })}
+          data-testid="card-view-details"
+        >
+          View details
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex items-stretch gap-2 border-t border-border px-4 py-3">
@@ -210,7 +232,7 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
             variant={inProgress ? 'primary' : 'success'}
             block
             className="min-h-touch"
-            disabled={busy !== 'idle' || checkInDisabledFuture}
+            disabled={busy !== 'idle'}
             loading={busy !== 'idle'}
             aria-label={`${inProgress ? 'Check out' : 'Check in'} ${code}`}
             onClick={inProgress ? handleCheckOut : handleCheckIn}
@@ -218,41 +240,33 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
           >
             {primaryLabel}
           </Button>
-          {checkInDisabledFuture && (
-            <span className="text-center text-xs text-muted-foreground">Available on inspection day</span>
-          )}
         </div>
       )}
 
-      <div className="relative" ref={menuRef}>
-        <Button
-          variant="outlined"
-          className="min-h-touch min-w-touch px-3"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={`More actions for ${code}`}
-          onClick={() => setMenuOpen((open) => !open)}
-          data-testid="card-more-actions"
-          data-tour="today-more-actions"
-        >
-          <MoreVertical className="h-5 w-5" aria-hidden="true" />
-        </Button>
-
-        {menuOpen && (
-          <div
-            role="menu"
-            aria-label={`Actions for ${code}`}
-            // Opens upward (bottom-full) so the menu stays inside the card body
-            // and is not clipped by the card's overflow-hidden — the kebab sits
-            // in the bottom action row, so a downward menu bled past the edge.
-            className="absolute bottom-full right-0 z-50 mb-1 w-56 overflow-hidden rounded-card border border-border bg-card shadow-lg"
-          >
+      <MoreActionsMenu label={code} triggerTestId="card-more-actions" triggerTourId="today-more-actions">
+        {(close) => (
+          <>
+            {callContact?.phone && (
+              <a
+                role="menuitem"
+                href={`tel:${callContact.phone}`}
+                aria-label={formatCallLabel(callContact)}
+                className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm text-foreground hover:bg-muted"
+                onClick={close}
+              >
+                <Phone className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                {formatCallLabel(callContact)}
+              </a>
+            )}
             {showRunningLate && (
               <button
                 type="button"
                 role="menuitem"
                 className="block w-full px-4 py-3 text-left text-sm text-foreground hover:bg-muted"
-                onClick={() => openSheet('late')}
+                onClick={() => {
+                  close();
+                  setLateOpen(true);
+                }}
               >
                 Running late
               </button>
@@ -263,16 +277,29 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
               className={cn(
                 'block w-full px-4 py-3 text-left text-sm font-semibold text-destructive hover:bg-muted',
               )}
-              onClick={() => openSheet('cant-do')}
+              onClick={() => {
+                close();
+                setCantDoOpen(true);
+              }}
             >
               Can&apos;t do this job
             </button>
-          </div>
+          </>
         )}
-      </div>
+      </MoreActionsMenu>
 
+      {actions.confirmStep === 'SUMMARY' && (
+        <CheckOutSummaryModal
+          appointmentCode={code}
+          propertyAddress={target.propertyAddress}
+          timeSlotStart={target.timeSlotStart}
+          timeSlotEnd={target.timeSlotEnd}
+          onConfirm={actions.confirmSummary}
+          onCancel={actions.cancelConfirm}
+        />
+      )}
       {actions.confirmStep === 'SYNC' && (
-        <SyncConfirmModal onConfirm={actions.confirmSync} onCancel={actions.cancelConfirm} />
+        <SyncConfirmModal onConfirm={actions.confirmSync} onCancel={actions.declineSync} />
       )}
       {actions.confirmStep === 'PAST_TIME' && (
         <PastTimeConfirmModal onConfirm={actions.confirmPastTime} onCancel={actions.cancelConfirm} />
@@ -292,7 +319,9 @@ export function AppointmentActionBar({ target, isToday }: AppointmentActionBarPr
         appointmentCode={code}
         propertyAddress={target.propertyAddress}
         timeSlotStart={target.timeSlotStart}
+        timeSlotEnd={target.timeSlotEnd}
         publishedServiceStartAt={target.publishedServiceStartAt}
+        tenantPhone={callContact?.phone}
       />
     </div>
   );

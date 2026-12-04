@@ -173,6 +173,37 @@ describe('GetInspectorScheduleUseCase', () => {
     expect(result.appointments).toHaveLength(0);
   });
 
+  it('maps the presence-only alert flags onto single-day schedule items (D-#2)', async () => {
+    vi.mocked(appointmentRepo.findVisibleForInspector).mockResolvedValue([
+      makeAppointment(
+        { keyRequired: true },
+        { hasOpenIssue: true, hasKeyLocation: true, hasRestrictions: false },
+      ),
+    ]);
+
+    const result = await useCase.execute({ date: '2026-03-21', actor: inspActor });
+
+    expect(result.appointments[0].alerts).toEqual({
+      hasOpenIssue: true,
+      keyRequired: true, // mirrors the top-level keyRequired, like the day-plan stop
+      hasKeyLocation: true,
+      hasRestrictions: false,
+    });
+  });
+
+  it('defaults every alert flag to false when the list item omits them', async () => {
+    vi.mocked(appointmentRepo.findVisibleForInspector).mockResolvedValue([makeAppointment()]);
+
+    const result = await useCase.execute({ date: '2026-03-21', actor: inspActor });
+
+    expect(result.appointments[0].alerts).toEqual({
+      hasOpenIssue: false,
+      keyRequired: false,
+      hasKeyLocation: false,
+      hasRestrictions: false,
+    });
+  });
+
   it('should throw ForbiddenError when actor role is not INSP', async () => {
     const amActor: AuthContext = { userId: 'user-1', tenantId: null, role: 'AM', branchId: null, inspectorId: null };
 

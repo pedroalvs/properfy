@@ -57,6 +57,18 @@ export interface InspectorAppointment {
   restrictions: string | null;
   /** Structured restrictions (detail endpoint only; empty elsewhere). */
   restrictionDetails?: AppointmentRestrictionDetail[];
+  /**
+   * Presence-only alert flags for the card badges (#2) — carried by the schedule
+   * list contract (`inspectorScheduleItemSchema.alerts`), mirroring the day-plan
+   * stop. Optional: the detail endpoint does not carry it, so a detail-mapped
+   * appointment has no alerts (the card simply shows no alert badges).
+   */
+  alerts?: {
+    hasOpenIssue: boolean;
+    keyRequired: boolean;
+    hasKeyLocation: boolean;
+    hasRestrictions: boolean;
+  };
   propertyLatitude: number | null;
   propertyLongitude: number | null;
   /** Property detail attributes (nullable — legacy properties have no values). */
@@ -85,6 +97,13 @@ export interface InspectorAppointment {
    * reference then falls back to `timeSlotStart`. Read defensively (optional).
    */
   publishedServiceStartAt?: string | null;
+  /**
+   * External report "awaiting sync" marker (#8 Onda D, detail endpoint only).
+   * Set (with its declared-at instant) when the job finished with its external
+   * report not yet synced; `null`/absent otherwise. Drives the detail
+   * "Awaiting sync" banner + "Mark as synced" action.
+   */
+  reportSyncPending?: { declaredAt: string } | null;
 }
 
 export interface InspectorScheduleDayResponse {
@@ -176,6 +195,7 @@ export interface InspectorAppointmentDetailResponse {
     geofence?: InspectorGeofence;
     lastFieldIssue?: InspectorLastFieldIssue | null;
     publishedServiceStartAt?: string | null;
+    reportSyncPending?: { declaredAt: string } | null;
   };
 }
 

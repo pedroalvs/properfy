@@ -36,9 +36,18 @@ function renderSheet(props: Partial<Parameters<typeof LateNoticeSheet>[0]> = {})
       appointmentCode="INS-0001"
       propertyAddress="123 Main St"
       timeSlotStart={props.timeSlotStart ?? '09:00'}
+      timeSlotEnd={props.timeSlotEnd ?? '10:00'}
       publishedServiceStartAt={props.publishedServiceStartAt}
+      tenantPhone={props.tenantPhone}
+      inspectorFirstName={props.inspectorFirstName}
     />,
   );
+}
+
+async function reportLate(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByLabelText('Traffic'));
+  await user.click(screen.getByLabelText('20 minutes late'));
+  await user.click(screen.getByTestId('late-notice-send'));
 }
 
 describe('LateNoticeSheet', () => {
@@ -115,5 +124,77 @@ describe('LateNoticeSheet', () => {
     renderSheet();
     expect(screen.getByTestId('late-notice-offline')).toBeInTheDocument();
     expect(screen.getByTestId('late-notice-send')).toBeDisabled();
+  });
+
+  describe('pre-filled tenant SMS after reporting (C6 #12, manual channel)', () => {
+    it('offers a native sms: compose with the inside-window copy when the ETA is still within the window', async () => {
+      const user = userEvent.setup();
+      const onOpenChange = vi.fn();
+      // ETA 09:20 Sydney, window end 10:00 → inside the window.
+      mockMutateAsync.mockResolvedValue({
+        estimatedArrivalAt: '2026-11-03T09:20:00.000+11:00',
+        minutesLate: 20,
+      });
+      renderSheet({
+        onOpenChange,
+        timeSlotEnd: '10:00',
+        tenantPhone: '+61400000000',
+        inspectorFirstName: 'John',
+      });
+
+      await reportLate(user);
+
+      // The report fired exactly once and the sheet stayed open to offer the SMS.
+      await waitFor(() => expect(screen.getByTestId('late-notice-sms')).toBeInTheDocument());
+      expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).not.toHaveBeenCalled();
+
+      const link = screen.getByTestId('late-notice-sms');
+      expect(link.tagName).toBe('A'); // a native compose link, NOT an auto-send button
+      const href = link.getAttribute('href') ?? '';
+      expect(href.startsWith('sms:')).toBe(true);
+      expect(href).toContain('+61400000000');
+      const body = decodeURIComponent(href.split('body=')[1] ?? '');
+      expect(body).toBe(
+        "Hi, it's John, your property inspector. I'm running a bit behind but still expect to be there by 09:20, within your booked window. Thanks for your patience.",
+      );
+
+      // Tapping the compose link closes the sheet; nothing else is sent (no F06 / no second mutation).
+      await user.click(link);
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+      expect(mockMutateAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses the outside-window copy when the new ETA is past the window end', async () => {
+      const user = userEvent.setup();
+      // ETA 10:20 Sydney, window end 10:00 → outside the window.
+      mockMutateAsync.mockResolvedValue({
+        estimatedArrivalAt: '2026-11-03T10:20:00.000+11:00',
+        minutesLate: 45,
+      });
+      renderSheet({ timeSlotEnd: '10:00', tenantPhone: '+61400000000', inspectorFirstName: 'John' });
+
+      await reportLate(user);
+
+      const link = await screen.findByTestId('late-notice-sms');
+      const body = decodeURIComponent((link.getAttribute('href') ?? '').split('body=')[1] ?? '');
+      expect(body).toBe(
+        "Hi, it's John, your property inspector. I'm running late and now expect to arrive around 10:20. Sorry for the delay - thanks for your patience.",
+      );
+    });
+
+    it('closes without an SMS step when there is no tenant phone (unchanged behaviour)', async () => {
+      const user = userEvent.setup();
+      const onOpenChange = vi.fn();
+      renderSheet({ onOpenChange }); // no tenantPhone
+
+      await reportLate(user);
+
+      await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(screen.queryByTestId('late-notice-sms')).not.toBeInTheDocument();
+      expect(mockShowSuccess).toHaveBeenCalledWith(
+        "Operations know you'll arrive around 09:20 (about 20 min late).",
+      );
+    });
   });
 });

@@ -54,7 +54,8 @@
   --secondary-foreground: 220 43% 11%;
   --muted: 216 24% 96%;
   --muted-foreground: 220 13% 46%;    /* #667085 */
-  --faint: 214 15% 65%;               /* #98A2B3 — v3 --pf-faint (inactive nav, notes) */
+  --faint: 214 15% 45%;               /* ~#606E7D — inactive nav, notes. Darkened from #98A2B3
+                                         (~2.58:1, failed WCAG AA at 11px) to ~5:1 on white (#29). */
   --accent: 219 71% 95%;              /* #E7EEFB blue tint */
   --accent-foreground: 221 83% 45%;
   --destructive: 4 76% 40%;           /* #B42318 */

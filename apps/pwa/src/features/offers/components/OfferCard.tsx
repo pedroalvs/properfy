@@ -10,7 +10,7 @@ import {
   todayInTzDateString,
 } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
-import { formatCivilDate, formatWallTimeWindow } from '@/lib/format-date';
+import { formatCivilDayLabel, formatWallTimeWindow } from '@/lib/format-date';
 import { formatCurrencyWhole } from '@/lib/format-currency';
 import {
   PROPERTY_TYPE_ICONS,
@@ -114,7 +114,7 @@ export const OfferCard = memo(function OfferCard({
             </Badge>
           )}
           <span className="text-xs font-semibold text-muted-foreground truncate">
-            {formatCivilDate(offer.scheduledDate)}
+            {formatCivilDayLabel(offer.scheduledDate)}
           </span>
         </div>
         <span className="shrink-0 text-xs font-bold text-foreground">
@@ -184,13 +184,14 @@ export const OfferCard = memo(function OfferCard({
           </div>
         )}
 
-        {/* Actions: outline "View details"/disclosure toggle + primary Accept, side by side per v3 p8 */}
-        <div className="mt-4 flex gap-2">
+        {/* Actions: primary Accept dominates; "View details" is a de-emphasised text link in
+            the feed (#23), but stays a full-width outlined disclosure toggle in the accordion. */}
+        <div className="mt-4 flex items-center gap-2">
           {onViewDetail && (
             <Button
-              variant="outlined"
+              variant={panelId ? 'outlined' : 'link'}
               onClick={onViewDetail}
-              className="flex-1 gap-1"
+              className={cn('gap-1', panelId && 'flex-1')}
               data-testid="view-detail-button"
               aria-expanded={panelId ? expanded : undefined}
               aria-controls={panelId}

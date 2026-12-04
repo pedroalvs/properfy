@@ -106,6 +106,30 @@ export class FieldEventIdempotencyPayloadMismatchError extends ConflictError {
   }
 }
 
+/**
+ * Report-sync declare refused because the job is not a finished (DONE/executed) job
+ * (#8). The marker only applies after check-out.
+ */
+export class ReportSyncNotDoneError extends ConflictError {
+  constructor() {
+    super('REPORT_SYNC_NOT_DONE', 'This job is not finished yet, so it cannot be marked awaiting sync.');
+  }
+}
+
+/**
+ * Report-sync declare refused because the job's agency has no external Inspection App
+ * link (#8) — there is nothing to sync.
+ */
+export class ReportSyncNotApplicableError extends DomainError {
+  constructor() {
+    super(
+      'REPORT_SYNC_NOT_APPLICABLE',
+      'This job has no linked external inspection app, so there is no report to sync.',
+      422,
+    );
+  }
+}
+
 export class AssetUploadExpiredError extends DomainError {
   constructor() {
     super('ASSET_UPLOAD_EXPIRED', 'Presigned upload URL has expired', 410);

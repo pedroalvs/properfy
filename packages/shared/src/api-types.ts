@@ -5189,7 +5189,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5272,7 +5272,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5341,7 +5341,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5422,7 +5422,7 @@ export interface paths {
                                     /** @enum {string} */
                                     type: "SYSTEM";
                                     /** @enum {string} */
-                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED";
+                                    systemType: "ROUTE_PUBLISHED" | "ROUTE_CHANGED" | "COMPLETION_REMINDER" | "PERFORMANCE_MESSAGE" | "APPOINTMENT_AUTO_REJECTED" | "TENANT_CONFIRMED" | "TENANT_CANCELLED" | "INSPECTOR_DOCUMENT_APPROVED" | "INSPECTOR_DOCUMENT_REJECTED" | "INSPECTOR_DOCUMENT_EXPIRING";
                                 };
                                 author: {
                                     /** @enum {string} */
@@ -5890,6 +5890,9 @@ export interface paths {
                                     inspectorName: string | null;
                                     occurredAt: string;
                                 } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
+                                } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
                                 /** Format: uuid */
@@ -6111,6 +6114,9 @@ export interface paths {
                                     inspectorId?: string | null;
                                     inspectorName: string | null;
                                     occurredAt: string;
+                                } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
                                 } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
@@ -6367,6 +6373,9 @@ export interface paths {
                                     inspectorName: string | null;
                                     occurredAt: string;
                                 } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
+                                } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
                                 /** Format: uuid */
@@ -6588,6 +6597,9 @@ export interface paths {
                                     inspectorId?: string | null;
                                     inspectorName: string | null;
                                     occurredAt: string;
+                                } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
                                 } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
@@ -10419,6 +10431,12 @@ export interface paths {
                                     /** @enum {string} */
                                     executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                     agencyName?: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     propertyAddress: string;
                                     suburb: string;
                                     serviceTypeName: string;
@@ -10445,6 +10463,12 @@ export interface paths {
                                     /** @enum {string} */
                                     executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                     agencyName?: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     propertyAddress: string;
                                     suburb: string;
                                     serviceTypeName: string;
@@ -10452,6 +10476,8 @@ export interface paths {
                                     flowType: "ROUTINE" | "INGOING" | "OUTGOING";
                                     isOverdue?: boolean;
                                 }[];
+                                /** @default 0 */
+                                reportSyncPendingCount: number;
                             };
                         };
                     };
@@ -10516,6 +10542,12 @@ export interface paths {
                                     /** @enum {string} */
                                     executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                     agencyName?: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                 }[];
                             };
                         } | {
@@ -10538,6 +10570,12 @@ export interface paths {
                                 /** @enum {string} */
                                 executionStatus: "NOT_STARTED" | "IN_PROGRESS" | "FINISHED";
                                 agencyName?: string | null;
+                                alerts: {
+                                    hasOpenIssue: boolean;
+                                    keyRequired: boolean;
+                                    hasKeyLocation: boolean;
+                                    hasRestrictions: boolean;
+                                };
                                 propertyAddress: string;
                                 suburb: string;
                                 serviceTypeName: string;
@@ -10669,6 +10707,9 @@ export interface paths {
                                     reason: string;
                                     note: string | null;
                                     occurredAt: string;
+                                } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
                                 } | null;
                                 /** @default [] */
                                 apps: {
@@ -11002,6 +11043,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/inspector/report-sync-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                items: {
+                                    /** Format: uuid */
+                                    appointmentId: string;
+                                    appointmentCode: string;
+                                    propertyAddress: string | null;
+                                    suburb: string | null;
+                                    declaredAt: string;
+                                }[];
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector/appointments/{appointmentId}/report-sync-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appointmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                reportSyncPending: {
+                                    declaredAt: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appointmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                reportSyncPending: {
+                                    declaredAt: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/inspector/appointments/{appointmentId}/execution/reopen": {
         parameters: {
             query?: never;
@@ -11272,6 +11433,8 @@ export interface paths {
                             currency: string | null;
                             totalApproved: number;
                             nextPayment: number;
+                            weekApproved: number;
+                            weekPending: number;
                             monthly: {
                                 month: string;
                                 total: number;
@@ -11415,6 +11578,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -11593,6 +11762,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -11858,6 +12033,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -12014,6 +12195,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -12183,6 +12370,12 @@ export interface paths {
                                     serviceTypeName: string;
                                     keyRequired: boolean;
                                     meetingLocation: string | null;
+                                    alerts: {
+                                        hasOpenIssue: boolean;
+                                        keyRequired: boolean;
+                                        hasKeyLocation: boolean;
+                                        hasRestrictions: boolean;
+                                    };
                                     rentalTenantConfirmationStatus: string;
                                     rentalTenantNote: string | null;
                                     primaryContact: {
@@ -12477,6 +12670,110 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/report-sync-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    sortBy?: string;
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                appointmentCode: string;
+                                agencyName: string;
+                                /** Format: uuid */
+                                inspectorId: string | null;
+                                inspectorName: string | null;
+                                propertyAddress: string | null;
+                                declaredAt: string;
+                                elapsedMinutes: number;
+                            }[];
+                            pagination: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                                totalPages: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/report-sync-pending/{appointmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appointmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                reportSyncPending: {
+                                    declaredAt: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -12805,6 +13102,409 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspectors/me/documents/presign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        documentType: "INSURANCE" | "POLICE_CHECK";
+                        mimeType: string;
+                        fileName: string;
+                        declaredExpiresAt: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** Format: uuid */
+                            submissionId: string;
+                            uploadUrl: string;
+                            storageKey: string;
+                            expiresAt: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspectors/me/documents/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        submissionId: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspectors/me/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submissions: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    sortBy?: string;
+                    sortOrder?: "asc" | "desc";
+                    status?: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                    documentType?: "INSURANCE" | "POLICE_CHECK";
+                    inspectorId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                inspectorName: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                                /** Format: uuid */
+                                reviewedByUserId: string | null;
+                            }[];
+                            pagination: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                                totalPages: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                inspectorName: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                                /** Format: uuid */
+                                reviewedByUserId: string | null;
+                            };
+                            downloadUrl: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents/{submissionId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        correctedExpiresAt?: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector-documents/{submissionId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    submissionId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        reason: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            submission: {
+                                /** Format: uuid */
+                                id: string;
+                                /** Format: uuid */
+                                inspectorId: string;
+                                /** @enum {string} */
+                                documentType: "INSURANCE" | "POLICE_CHECK";
+                                /** @enum {string} */
+                                status: "IN_REVIEW" | "APPROVED" | "REJECTED";
+                                fileName: string | null;
+                                declaredExpiresAt: string;
+                                rejectedReason: string | null;
+                                submittedAt: string;
+                                reviewedAt: string | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;

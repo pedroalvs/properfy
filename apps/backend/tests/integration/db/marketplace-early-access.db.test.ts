@@ -31,6 +31,7 @@ import {
 } from '../service-region/helpers/service-region-fixtures';
 import { PrismaServiceGroupRepository } from '../../../src/modules/service-group/infrastructure/prisma-service-group.repository';
 import { isGroupInEarlyAccess, type EarlyAccessParams } from '../../../src/modules/service-group/domain/early-access';
+import { platformNowTimeHHmm } from '../../../src/modules/service-group/domain/offer-availability';
 
 let harness: DbHarness;
 
@@ -168,6 +169,7 @@ async function seedOffer(
     scheduledDate: string;
     publishedAt: Date | null;
     point: { lng: number; lat: number };
+    timeWindow?: string;
   },
 ): Promise<string> {
   const branchId = await getBranchId(prisma, opts.tenantId);
@@ -187,7 +189,11 @@ async function seedOffer(
       service_type_id: opts.serviceTypeId,
       status: 'PUBLISHED',
       scheduled_date: civilToDate(opts.scheduledDate),
-      time_window: '08:00-12:00',
+      // Default to an always-open window: the early-access tests seed TODAY groups and
+      // assert they stay visible all day, which the #22 same-day end-of-window guard
+      // would otherwise hide after the window ends. An open window keeps those tests
+      // about early-access, not the clock. The window-guard test passes its own window.
+      time_window: opts.timeWindow ?? '00:00-23:59',
       published_at: opts.publishedAt,
       created_by_user_id: opts.userId,
     },
@@ -223,7 +229,7 @@ interface World {
   sam: string;
   gus: string;
   repo: PrismaServiceGroupRepository;
-  seedR: (scheduledDate: string, publishedAt: Date | null) => Promise<string>;
+  seedR: (scheduledDate: string, publishedAt: Date | null, timeWindow?: string) => Promise<string>;
 }
 
 async function setupWorld(): Promise<World> {
@@ -239,7 +245,7 @@ async function setupWorld(): Promise<World> {
   await seedSnapshot(prisma, sam, 70);
   await seedSnapshot(prisma, gus, 90);
   const repo = new PrismaServiceGroupRepository(prisma);
-  const seedR = (scheduledDate: string, publishedAt: Date | null) =>
+  const seedR = (scheduledDate: string, publishedAt: Date | null, timeWindow?: string) =>
     seedOffer(prisma, {
       tenantId,
       userId,
@@ -247,6 +253,7 @@ async function setupWorld(): Promise<World> {
       scheduledDate,
       publishedAt,
       point: POINT_INSIDE_SYDNEY,
+      timeWindow,
     });
   return { tenantId, userId, serviceTypeId, regionR, regionS, gina, sam, gus, repo, seedR };
 }
@@ -406,5 +413,51 @@ describe('Marketplace early access (real DB)', () => {
     await harness.prisma.$executeRawUnsafe(`SET TIME ZONE DEFAULT`);
     expect(sydney).toEqual(utc);
     expect(sydney).not.toContain(g1);
+  });
+});
+
+describe('Marketplace same-day window guard (real DB, #22)', () => {
+  // Proves the SQL end-of-window exclusion at runtime (not just the unit-tested
+  // helper): in Postgres the guard matches `time_window` against the strict HH:mm
+  // regex and compares `split_part(time_window,'-',2) < now-Sydney` as a zero-padded
+  // string. We seed TODAY groups and derive the window ends from the real Sydney clock,
+  // since the repo reads `now` internally (`new Date()`), with Gina (null early-access
+  // params) as the viewer so the window guard is isolated from early access.
+
+  /** The HH:mm one minute before `hhmm` (wraps just before midnight). */
+  function minusOneMinute(hhmm: string): string {
+    const [h, m] = hhmm.split(':').map(Number);
+    const total = (h! * 60 + m! + 24 * 60 - 1) % (24 * 60);
+    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  }
+
+  it('hides a TODAY offer whose window already ended in Sydney, keeps an open one (list + count + detail)', async () => {
+    const w = await setupWorld();
+    const nowTime = platformNowTimeHHmm();
+    // End 24:00 is always ahead of any real HH:mm → open all day.
+    const open = await w.seedR(TODAY, hoursAgo(1), '00:00-24:00');
+    // Ended one minute ago in Sydney → past the guard. (At exactly 00:00 Sydney nothing
+    // has passed yet; that single boundary minute mirrors the feature itself.)
+    const passed = await w.seedR(TODAY, hoursAgo(1), `00:00-${minusOneMinute(nowTime)}`);
+
+    const listed = await listedIds(w.repo, w.gina, w.serviceTypeId, null);
+    expect(listed).toContain(open);
+    expect(listed).not.toContain(passed);
+
+    // Count sees only the open group (setupWorld seeds no other groups).
+    expect(await w.repo.countPublishedForInspector(w.gina, [w.serviceTypeId], [], null)).toBe(1);
+
+    // Detail path applies the same guard.
+    expect(await w.repo.findPublishedOfferDetail(open, w.gina, [w.serviceTypeId], [], null)).not.toBeNull();
+    expect(await w.repo.findPublishedOfferDetail(passed, w.gina, [w.serviceTypeId], [], null)).toBeNull();
+  });
+
+  it('keeps a TODAY offer visible when its window is malformed (fails open, never DoS)', async () => {
+    const w = await setupWorld();
+    // A malformed time_window must not throw query-wide (the CASE … ELSE false guard) and
+    // must leave the offer visible (`OK`), matching the helper's fail-open behaviour.
+    const malformed = await w.seedR(TODAY, hoursAgo(1), 'all day');
+    const listed = await listedIds(w.repo, w.gina, w.serviceTypeId, null);
+    expect(listed).toContain(malformed);
   });
 });

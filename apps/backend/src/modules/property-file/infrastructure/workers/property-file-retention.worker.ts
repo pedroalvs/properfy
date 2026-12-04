@@ -17,6 +17,16 @@ export interface PropertyFileRetentionResult {
   deletedPurged: number;
   activePurged: number;
   orphansPurged: number;
+  inspectorDocumentOrphansPurged: number;
+}
+
+/**
+ * D-#27: the inspector-document orphan sweep reuses this worker (no second cron).
+ * Structural so the property-file module does not depend on the inspector-document
+ * module's concrete service.
+ */
+export interface InspectorDocumentObjectSweeper {
+  purgeObsolete(now: Date): Promise<{ orphansPurged: number }>;
 }
 
 /**
@@ -35,6 +45,7 @@ export class PropertyFileRetentionWorker {
     private readonly audit: AuditService,
     private readonly logger: Logger,
     private readonly clock: Clock = new SystemClock(),
+    private readonly inspectorDocumentSweeper?: InspectorDocumentObjectSweeper,
   ) {}
 
   async execute(): Promise<PropertyFileRetentionResult> {
@@ -68,11 +79,23 @@ export class PropertyFileRetentionWorker {
       now,
     );
 
+    // D-#27: sweep abandoned inspector-document presigns on the same run. Best-effort —
+    // a failure here never aborts the property-file retention result.
+    let inspectorDocumentOrphansPurged = 0;
+    if (this.inspectorDocumentSweeper) {
+      try {
+        const swept = await this.inspectorDocumentSweeper.purgeObsolete(now);
+        inspectorDocumentOrphansPurged = swept.orphansPurged;
+      } catch (error) {
+        this.logger.error({ err: error }, 'inspector_document.retention_failed');
+      }
+    }
+
     this.logger.info(
-      { deletedPurged, activePurged, orphansPurged },
+      { deletedPurged, activePurged, orphansPurged, inspectorDocumentOrphansPurged },
       'property_file.retention_completed',
     );
-    return { deletedPurged, activePurged, orphansPurged };
+    return { deletedPurged, activePurged, orphansPurged, inspectorDocumentOrphansPurged };
   }
 
   private async runStep(

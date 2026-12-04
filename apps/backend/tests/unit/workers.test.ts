@@ -78,6 +78,9 @@ describe('registerWorkers', () => {
   const mockCancelEmptyGroupsWorker = {
     execute: vi.fn().mockResolvedValue({ checkedCount: 0, cancelledCount: 0, failedCount: 0 }),
   } as any;
+  const mockExpireStaleOffersWorker = {
+    execute: vi.fn().mockResolvedValue({ enabled: false, checkedCount: 0, hiddenCount: 0, failedCount: 0 }),
+  } as any;
   const mockLogger = {
     info: vi.fn(),
     error: vi.fn(),
@@ -109,6 +112,8 @@ describe('registerWorkers', () => {
       mockAuditRetentionWorker,
       mockRejectUnconfirmedWorker,
       mockCancelEmptyGroupsWorker,
+      mockExpireStaleOffersWorker,
+      { execute: vi.fn().mockResolvedValue({ enabled: true, checkedCount: 0, alertedCount: 0, failedCount: 0 }) } as any, // alertStuckReportSyncWorker
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // deliverInspectorNoticeUseCase
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // sweepUndeliveredInspectorNoticesUseCase
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // autoArchiveInspectorNoticesUseCase
@@ -118,7 +123,8 @@ describe('registerWorkers', () => {
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // evaluateTenantEtaUseCase
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // sweepTenantEtaDelaysUseCase
       { get: vi.fn().mockResolvedValue({ enabled: false, channelMode: 'BOTH', morningHour: 7, morningCutoffHour: 9, delayThresholdMinutes: 20, smsBudgetSharePercent: 80 }) } as any, // tenantEtaSettingsReader
-      { execute: vi.fn().mockResolvedValue({ deletedPurged: 0, activePurged: 0, orphansPurged: 0 }) } as any, // propertyFileRetentionWorker
+      { execute: vi.fn().mockResolvedValue({ deletedPurged: 0, activePurged: 0, orphansPurged: 0, inspectorDocumentOrphansPurged: 0 }) } as any, // propertyFileRetentionWorker
+      { execute: vi.fn().mockResolvedValue({ remindersSent: 0, lapsesSignalled: 0 }) } as any, // inspectorDocumentExpiryReminderWorker
       { execute: vi.fn().mockResolvedValue({ snapshotDate: '2026-12-02', inspectors: 0, scored: 0, insufficient: 0, durationMs: 1 }) } as any, // computeReliabilitySnapshotsUseCase
       { execute: vi.fn().mockResolvedValue('UP_TO_DATE') } as any, // ensureTodaySnapshotUseCase (+ startup backfill)
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // runInspectorProgramDailyUseCase
@@ -133,7 +139,9 @@ describe('registerWorkers', () => {
   it('registers all workers and schedules', async () => {
     await callRegister();
 
-    expect(mockWork).toHaveBeenCalledTimes(32);
+    expect(mockWork).toHaveBeenCalledTimes(35);
+    expect(mockWork).toHaveBeenCalledWith('report-sync.alert-stuck', expect.any(Function));
+    expect(mockWork).toHaveBeenCalledWith('inspector-document.expiry-reminder', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('inspector-program.daily', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('day-plan.publish', { teamSize: 1, teamConcurrency: 1 }, expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('tenant-eta.morning', expect.any(Function));
@@ -159,12 +167,13 @@ describe('registerWorkers', () => {
     expect(mockWork).toHaveBeenCalledWith('audit.retention', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('appointment.reject-unconfirmed', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('service-group.cancel-empty', expect.any(Function));
+    expect(mockWork).toHaveBeenCalledWith('service-group.expire-offers', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('system.dlq-monitor', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('reliability.compute-snapshots', { teamSize: 1, teamConcurrency: 1 }, expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('reliability.ensure-today', expect.any(Function));
     // All recurring jobs are anchored to the platform timezone (Sydney).
     const sydneyTz = { tz: 'Australia/Sydney' };
-    expect(mockSchedule).toHaveBeenCalledTimes(25);
+    expect(mockSchedule).toHaveBeenCalledTimes(28);
     expect(mockSchedule).toHaveBeenCalledWith('inspector-program.daily', '45 4 * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('day-plan.publish', '30 * * * *', {}, expect.objectContaining(sydneyTz));
     expect(mockSchedule).toHaveBeenCalledWith('tenant-eta.morning', '0 * * * *', {}, sydneyTz);
@@ -186,6 +195,7 @@ describe('registerWorkers', () => {
     expect(mockSchedule).toHaveBeenCalledWith('audit.retention', '30 3 * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('appointment.reject-unconfirmed', '0 * * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('service-group.cancel-empty', '20 0 * * *', {}, sydneyTz);
+    expect(mockSchedule).toHaveBeenCalledWith('service-group.expire-offers', '35 0 * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('appointment.import.sweep-abandoned', '0 * * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('system.dlq-monitor', '*/5 * * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('reliability.compute-snapshots', '15 4 * * *', {}, sydneyTz);

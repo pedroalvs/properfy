@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { ClockAlert, Info } from 'lucide-react';
-import { AppointmentStatus, FIELD_ISSUE_REASON_LABELS, type FieldIssueReason } from '@properfy/shared';
+import { AppointmentStatus, FIELD_ISSUE_REASON_LABELS, todayInTzDateString, type FieldIssueReason } from '@properfy/shared';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
-import { Button } from '@/components/ui/Button';
+import { useAuth } from '@/hooks/useAuth';
+import { MoreActionsMenu } from '@/features/execution/components/MoreActionsMenu';
 import { CantDoSheet } from '@/features/field-events/components/CantDoSheet';
 import { LateNoticeSheet } from '@/features/field-events/components/LateNoticeSheet';
 import { TopBar } from '@/components/shell/TopBar';
@@ -15,15 +16,16 @@ import { Alert } from '@/components/ui/Alert';
 import { RentalTenantConfirmationBanner } from '../components/RentalTenantConfirmationBanner';
 import { PropertyAddressSection } from '../components/PropertyAddressSection';
 import { ContactsSection } from '../components/ContactsSection';
-import { RestrictionsSection } from '../components/RestrictionsSection';
+import { CheckOnInspectionSection } from '../components/CheckOnInspectionSection';
 import { AppsSection } from '../components/AppsSection';
-import { KeyDetailsSection } from '../components/KeyDetailsSection';
 import { JobDetailsSection } from '../components/JobDetailsSection';
 import { StartInspectionButton } from '../components/StartInspectionButton';
 import { PropertyFilesSection } from '@/features/property-files';
+import { ReportSyncPendingBanner } from '@/features/report-sync';
 import { useInspectorAppointment } from '../hooks/useInspectorAppointment';
 import { useLocalExecutionState } from '@/features/execution/hooks/useLocalExecutionState';
 import { getErrorMessage } from '@/lib/api-error';
+import { readDetailOrigin, originToPath } from '@/lib/detail-nav';
 import { cn } from '@properfy/frontend-standards';
 import { FLOW_TYPE_MAP, PILL_TONE_CLASS } from '@/lib/status-colors';
 import { formatScheduleDate, formatTimeWindow } from '../lib/time-slot';
@@ -31,16 +33,26 @@ import { formatScheduleDate, formatTimeWindow } from '../lib/time-slot';
 export function AppointmentDetailPage() {
   const { appointmentId } = useParams<{ appointmentId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Tab-aware back fallback (C4 #19): on a cold/deep-link load useGoBack cannot
+  // pop history, so it falls back to the tab the detail was opened from (passed in
+  // nav state); absent state (a true deep link) keeps the /schedule default.
+  const origin = readDetailOrigin(location.state);
+  const backTo = origin ? originToPath(origin) : '/schedule';
   const { data, isLoading, isError, error, refetch, jobDetails } = useInspectorAppointment(appointmentId!);
   const { state: localExecutionState, isRestored } = useLocalExecutionState(appointmentId!);
   const timeZone = useEffectiveTimezone();
+  const { user } = useAuth();
+  // Same first-name derivation the Today greeting / ContactsSection use, to sign
+  // the pre-filled running-late SMS.
+  const inspectorFirstName = (user?.name ?? '').trim().split(/\s+/)[0] || undefined;
   const [cantDoOpen, setCantDoOpen] = useState(false);
   const [lateOpen, setLateOpen] = useState(false);
 
   if (isLoading) {
     return (
       <div>
-        <TopBar title="Appointment" showBack backHideOnWide />
+        <TopBar title="Appointment" showBack backTo={backTo} backHideOnWide />
         <div className="px-page-x py-4">
           <LoadingState rows={6} variant="card" />
         </div>
@@ -51,7 +63,7 @@ export function AppointmentDetailPage() {
   if (isError || !data?.data) {
     return (
       <div>
-        <TopBar title="Appointment" showBack backHideOnWide />
+        <TopBar title="Appointment" showBack backTo={backTo} backHideOnWide />
         <ErrorState
           message="Failed to load appointment"
           detail={error ? getErrorMessage(error) : undefined}
@@ -62,11 +74,26 @@ export function AppointmentDetailPage() {
   }
 
   const apt = data.data;
+  // Rental-tenant phone to offer the pre-filled running-late SMS to. Prefer a
+  // RENTAL_TENANT contact that has a phone, then any contact with a phone, then
+  // the flat legacy field. Null when there is no number to text.
+  const tenantContacts = jobDetails?.tenantContacts ?? [];
+  const tenantSmsPhone =
+    tenantContacts.find((c) => c.role === 'RENTAL_TENANT' && c.phone)?.phone ??
+    tenantContacts.find((c) => c.phone)?.phone ??
+    apt.rentalTenantPhone ??
+    null;
   const hasResumableExecution =
     isRestored &&
     ['IN_PROGRESS', 'FINISHING', 'SUBMITTING', 'ERROR'].includes(localExecutionState.phase);
 
-  const showCTA = hasResumableExecution || apt.status === AppointmentStatus.SCHEDULED;
+  // #17: a future job (before its inspection day) is view-only — the day-only
+  // actions (Check in + the ⋮ Running late / Can't do) are hidden until the day.
+  // A today or past-due (#13) job keeps them; a resumable local execution (never
+  // possible for a future date) still wins defensively.
+  const isFutureDay = apt.scheduledDate.slice(0, 10) > todayInTzDateString(timeZone);
+  const showCTA =
+    hasResumableExecution || (apt.status === AppointmentStatus.SCHEDULED && !isFutureDay);
   const flowStyle = FLOW_TYPE_MAP[apt.flowType];
 
   const lastFieldIssue = apt.lastFieldIssue;
@@ -83,8 +110,11 @@ export function AppointmentDetailPage() {
     : null;
 
   return (
-    <div className="w-full" data-testid="appointment-detail-page">
-      <TopBar title={apt.serviceTypeName} showBack backHideOnWide />
+    // `pb-28 md:pb-0`: on phone the action bar is `fixed` above the nav (out of
+    // flow), so the page reserves bottom space here; on tablet the bar is sticky
+    // in-flow and needs none (C2 #7).
+    <div className="w-full pb-28 md:pb-0" data-testid="appointment-detail-page">
+      <TopBar title={apt.serviceTypeName} showBack backTo={backTo} backHideOnWide />
 
       <div className="flex flex-col gap-3 px-page-x py-4">
         {/* "You reported…" — the inspector's own last "Can't do this job" on a job
@@ -157,14 +187,27 @@ export function AppointmentDetailPage() {
           </div>
         </Card>
 
-        {/* Key required — shown early so inspector doesn't miss it */}
-        {apt.keyRequired && (
-          <KeyDetailsSection
-            keyRequired={apt.keyRequired}
-            meetingLocation={null}
-            restrictions={null}
+        {/* External report "awaiting sync" (#8 Onda D) — shown when the job finished
+            with its Inspection-App report not yet synced. "Mark as synced" clears it
+            (online-only); the banner disappears once the detail refetches. */}
+        {apt.reportSyncPending && (
+          <ReportSyncPendingBanner
+            appointmentId={apt.id}
+            declaredAt={apt.reportSyncPending.declaredAt}
           />
         )}
+
+        {/* "Check on this inspection" (D-#9) — surfaces maintenance issues, keys and
+            restrictions at the top so the inspector sees them before scrolling. Reorder
+            only: no "verified" concept, no check-out gating. Keys/restrictions live here
+            now and are no longer rendered mid-page. Issues are online-only (never cached). */}
+        <CheckOnInspectionSection
+          appointmentId={apt.id}
+          keyRequired={apt.keyRequired}
+          meetingLocation={apt.meetingLocation}
+          restrictions={apt.restrictionDetails ?? []}
+          restrictionsSummary={apt.restrictions}
+        />
 
         {/* Property location */}
         <PropertyAddressSection
@@ -203,18 +246,6 @@ export function AppointmentDetailPage() {
 
         {/* Linked apps (credentials the inspector needs on site) */}
         <AppsSection apps={apt.apps} />
-
-        {/* On-site details (meeting location; restrictions get their own section below) */}
-        {apt.meetingLocation && (
-          <KeyDetailsSection
-            keyRequired={false}
-            meetingLocation={apt.meetingLocation}
-            restrictions={null}
-          />
-        )}
-
-        {/* Scheduling restrictions — structured when available, summary otherwise */}
-        <RestrictionsSection restrictions={apt.restrictionDetails ?? []} summary={apt.restrictions} />
 
         {/* Tenant note (left by the rental tenant via the portal) */}
         {apt.rentalTenantNote && (
@@ -269,28 +300,61 @@ export function AppointmentDetailPage() {
           />
         )}
 
-        {/* CTA — pinned to the bottom of the detail pane on tablet (where the pane owns its own
-            scroll) so the primary action stays reachable; phone keeps it inline at the end. The
-            negative page margin lets the opaque footer bar span the full pane width. */}
+        {/* Bottom action bar (C2 #7). Phone: `fixed` just above the bottom nav
+            (`bottom-nav-clear` carries the safe-area inset) so the primary action
+            stays reachable on a long page — the page root reserves `pb-28` so
+            content is never covered. Tablet: reverts to `md:sticky` within the
+            detail pane, which owns its own scroll; the negative page margin lets
+            the opaque bar span the full pane width. Secondary field events (Running
+            late / Can't do) now live in the ⋮ overflow menu, reusing the shared
+            `MoreActionsMenu` from the schedule/Today card bar. */}
         {showCTA && (
-          <div className="mt-2 pb-2 md:sticky md:bottom-0 md:z-10 md:-mx-page-x md:border-t md:border-border md:bg-background md:px-page-x md:pb-4 md:pt-3">
-            <StartInspectionButton
-              appointmentId={apt.id}
-              scheduledDate={apt.scheduledDate}
-              resume={hasResumableExecution}
-            />
-          </div>
-        )}
+          <div
+            data-testid="detail-action-bar"
+            className="fixed inset-x-0 bottom-nav-clear z-40 border-t border-border bg-background md:sticky md:inset-x-auto md:bottom-0 md:z-10 md:-mx-page-x"
+          >
+            <div className="mx-auto flex w-full max-w-screen-sm items-stretch gap-2 px-page-x py-3 md:max-w-none md:pb-4 md:pt-3">
+              <div className="min-w-0 flex-1">
+                <StartInspectionButton
+                  appointmentId={apt.id}
+                  scheduledDate={apt.scheduledDate}
+                  resume={hasResumableExecution}
+                />
+              </div>
 
-        {/* Secondary field-event actions — only while the job is still scheduled. */}
-        {apt.status === AppointmentStatus.SCHEDULED && (
-          <div className="flex flex-col gap-2" data-testid="detail-field-actions">
-            <Button variant="outlined" block onClick={() => setLateOpen(true)} data-testid="detail-running-late">
-              Running late
-            </Button>
-            <Button variant="outlined" block onClick={() => setCantDoOpen(true)} data-testid="detail-cant-do">
-              Can&apos;t do this job
-            </Button>
+              {apt.status === AppointmentStatus.SCHEDULED && (
+                <MoreActionsMenu label={apt.appointmentCode} triggerTestId="detail-more-actions">
+                  {(close) => (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="detail-running-late"
+                        className="block w-full px-4 py-3 text-left text-sm text-foreground hover:bg-muted"
+                        onClick={() => {
+                          close();
+                          setLateOpen(true);
+                        }}
+                      >
+                        Running late
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        data-testid="detail-cant-do"
+                        className="block w-full px-4 py-3 text-left text-sm font-semibold text-destructive hover:bg-muted"
+                        onClick={() => {
+                          close();
+                          setCantDoOpen(true);
+                        }}
+                      >
+                        Can&apos;t do this job
+                      </button>
+                    </>
+                  )}
+                </MoreActionsMenu>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -311,7 +375,10 @@ export function AppointmentDetailPage() {
         appointmentCode={apt.appointmentCode}
         propertyAddress={apt.propertyAddress}
         timeSlotStart={apt.timeSlotStart}
+        timeSlotEnd={apt.timeSlotEnd}
         publishedServiceStartAt={apt.publishedServiceStartAt}
+        tenantPhone={tenantSmsPhone}
+        inspectorFirstName={inspectorFirstName}
       />
     </div>
   );

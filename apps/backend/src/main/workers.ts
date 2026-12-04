@@ -24,6 +24,7 @@ import type { CleanupSessionsWorker } from '../modules/auth/infrastructure/worke
 import type { KeyExpiryCheckWorker } from '../modules/auth/infrastructure/workers/key-expiry-check.worker';
 import type { ExpireFilesWorker } from '../modules/report/infrastructure/workers/expire-files.worker';
 import type { PropertyFileRetentionWorker } from '../modules/property-file/infrastructure/workers/property-file-retention.worker';
+import type { InspectorDocumentExpiryReminderWorker } from '../modules/inspector-document/infrastructure/workers/inspector-document-expiry-reminder.worker';
 import type { GeocodeWorker } from '../modules/property/infrastructure/workers/geocode.worker';
 import type { GeocodeRetryWorker } from '../modules/property/infrastructure/workers/geocode-retry.worker';
 import type { AppointmentImportCommitWorker } from '../modules/appointment/infrastructure/workers/appointment-import-commit.worker';
@@ -35,6 +36,8 @@ import type { SendCompletionRemindersUseCase } from '../modules/inspector-execut
 import type { AuditRetentionWorker } from '../modules/audit/infrastructure/workers/audit-retention.worker';
 import type { RejectUnconfirmedWorker } from '../modules/appointment/infrastructure/workers/reject-unconfirmed.worker';
 import type { CancelEmptyGroupsWorker } from '../modules/service-group/infrastructure/workers/cancel-empty-groups.worker';
+import type { ExpireStaleOffersWorker } from '../modules/service-group/infrastructure/workers/expire-stale-offers.worker';
+import type { AlertStuckReportSyncWorker } from '../modules/inspector-execution/infrastructure/workers/alert-stuck-report-sync.worker';
 import type { Logger } from '../shared/infrastructure/logger';
 import { DlqMonitor } from '../shared/infrastructure/dlq-monitor';
 import { prisma } from '../shared/infrastructure/prisma';
@@ -66,6 +69,8 @@ export async function registerWorkers(
   auditRetentionWorker: AuditRetentionWorker,
   rejectUnconfirmedWorker: RejectUnconfirmedWorker,
   cancelEmptyGroupsWorker: CancelEmptyGroupsWorker,
+  expireStaleOffersWorker: ExpireStaleOffersWorker,
+  alertStuckReportSyncWorker: AlertStuckReportSyncWorker,
   deliverInspectorNoticeUseCase: DeliverInspectorNoticeUseCase,
   sweepUndeliveredInspectorNoticesUseCase: SweepUndeliveredInspectorNoticesUseCase,
   autoArchiveInspectorNoticesUseCase: AutoArchiveInspectorNoticesUseCase,
@@ -76,6 +81,7 @@ export async function registerWorkers(
   sweepTenantEtaDelaysUseCase: SweepTenantEtaDelaysUseCase,
   tenantEtaSettingsReader: IPlatformSettingsReader,
   propertyFileRetentionWorker: PropertyFileRetentionWorker,
+  inspectorDocumentExpiryReminderWorker: InspectorDocumentExpiryReminderWorker,
   computeReliabilitySnapshotsUseCase: ComputeReliabilitySnapshotsUseCase,
   ensureTodaySnapshotUseCase: EnsureTodaySnapshotUseCase,
   runInspectorProgramDailyUseCase: RunInspectorProgramDailyUseCase,
@@ -225,6 +231,14 @@ export async function registerWorkers(
     logger.info({ jobId: job.id, ...result }, 'Property file retention completed');
   }));
 
+  // D-#27: daily inspector-document expiry reminder (30 days before) + lapse ops signal.
+  await boss.schedule('inspector-document.expiry-reminder', '10 4 * * *', {}, SYDNEY_TZ);
+  await boss.work('inspector-document.expiry-reminder', withJobMetrics('inspector-document.expiry-reminder', async (job) => {
+    logger.info({ jobId: job.id }, 'Processing inspector-document.expiry-reminder job');
+    const result = await inspectorDocumentExpiryReminderWorker.execute();
+    logger.info({ jobId: job.id, ...result }, 'Inspector document expiry reminder completed');
+  }));
+
   await boss.work('property.geocode', withJobMetrics('property.geocode', async (job) => {
     const { propertyId } = job.data as { propertyId: string };
     logger.info({ propertyId, jobId: job.id }, 'Processing property.geocode job');
@@ -348,6 +362,45 @@ export async function registerWorkers(
     );
   }));
 
+  // Opt-in stale-offer cleanup (C8 #22/#25). Hides PUBLISHED marketplace offers whose
+  // Sydney date/window has elapsed unaccepted and emails the operational team. Gated by
+  // the `offerExpiry` platform setting (default off) — a NO-OP until an AM/OP enables it.
+  // Runs after the empty-group sweep; never touches the member appointments.
+  await boss.schedule('service-group.expire-offers', '35 0 * * *', {}, SYDNEY_TZ);
+  await boss.work('service-group.expire-offers', withJobMetrics('service-group.expire-offers', async (job) => {
+    logger.info({ jobId: job.id }, 'Processing service-group.expire-offers job');
+    const result = await expireStaleOffersWorker.execute();
+    logger.info(
+      {
+        jobId: job.id,
+        enabled: result.enabled,
+        checkedCount: result.checkedCount,
+        hiddenCount: result.hiddenCount,
+        failedCount: result.failedCount,
+      },
+      'Stale-offer sweep completed',
+    );
+  }));
+
+  // Report-sync QA sweep (#8). Every 20 min: alerts the ops team once per DONE job whose
+  // external report has been awaiting sync past `reportSync.alertThresholdHours`. Gated by
+  // `reportSync.alertEnabled` (on by default). Never touches an appointment's status.
+  await boss.schedule('report-sync.alert-stuck', '*/20 * * * *', {}, SYDNEY_TZ);
+  await boss.work('report-sync.alert-stuck', withJobMetrics('report-sync.alert-stuck', async (job) => {
+    logger.info({ jobId: job.id }, 'Processing report-sync.alert-stuck job');
+    const result = await alertStuckReportSyncWorker.execute();
+    logger.info(
+      {
+        jobId: job.id,
+        enabled: result.enabled,
+        checkedCount: result.checkedCount,
+        alertedCount: result.alertedCount,
+        failedCount: result.failedCount,
+      },
+      'Report-sync QA sweep completed',
+    );
+  }));
+
   // Inspector notices (F02-1): deliver (enqueued on publish + by the sweep), the 5-min
   // safety sweep, and the daily retention/auto-archive job.
   await boss.work('inspector-notice.deliver', withJobMetrics('inspector-notice.deliver', async (job) => {
@@ -463,7 +516,7 @@ export async function registerWorkers(
     await boss.unschedule('inspector-program.daily');
   }
 
-  logger.info('pg-boss workers registered: report.generate, report.expire-files, notification.send, notification.retry-poll, notification.sms-delivery-poll, notification.dispatch-reminders, notification.dispatch-escalations, auth.cleanup-sessions, auth.check-key-expiry, property.geocode, property.geocode-retry, appointment.import.commit, appointment.import.sweep-abandoned, billing.generate-invoice-file, rental-tenant-portal.expire-tokens, inspection-execution.notify-not-started, inspection-execution.completion-reminder, audit.retention, appointment.reject-unconfirmed, service-group.cancel-empty, inspector-notice.deliver, inspector-notice.delivery-sweep, inspector-notice.auto-archive, day-plan.publish, tenant-eta.morning, tenant-eta.evaluate, tenant-eta.sweep-delays, system.dlq-monitor, reliability.compute-snapshots, reliability.ensure-today, inspector-program.daily');
+  logger.info('pg-boss workers registered: report.generate, report.expire-files, notification.send, notification.retry-poll, notification.sms-delivery-poll, notification.dispatch-reminders, notification.dispatch-escalations, auth.cleanup-sessions, auth.check-key-expiry, property.geocode, property.geocode-retry, appointment.import.commit, appointment.import.sweep-abandoned, billing.generate-invoice-file, rental-tenant-portal.expire-tokens, inspection-execution.notify-not-started, inspection-execution.completion-reminder, audit.retention, appointment.reject-unconfirmed, service-group.cancel-empty, service-group.expire-offers, report-sync.alert-stuck, inspector-notice.deliver, inspector-notice.delivery-sweep, inspector-notice.auto-archive, day-plan.publish, tenant-eta.morning, tenant-eta.evaluate, tenant-eta.sweep-delays, system.dlq-monitor, reliability.compute-snapshots, reliability.ensure-today, inspector-program.daily');
 
   // On startup: backfill today's reliability snapshot if it is missing (F07-2).
   try {

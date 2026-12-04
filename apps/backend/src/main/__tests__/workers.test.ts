@@ -75,6 +75,8 @@ async function callRegisterWorkers(logger: ReturnType<typeof makeLogger>) {
     makeWorkerMock() as any,   // auditRetentionWorker
     makeWorkerMock() as any,   // rejectUnconfirmedWorker
     makeWorkerMock() as any,   // cancelEmptyGroupsWorker
+    makeWorkerMock() as any,   // expireStaleOffersWorker
+    makeWorkerMock() as any,   // alertStuckReportSyncWorker
     makeWorkerMock() as any,   // deliverInspectorNoticeUseCase
     makeWorkerMock() as any,   // sweepUndeliveredInspectorNoticesUseCase
     makeWorkerMock() as any,   // autoArchiveInspectorNoticesUseCase
@@ -85,6 +87,7 @@ async function callRegisterWorkers(logger: ReturnType<typeof makeLogger>) {
     makeWorkerMock() as any,   // sweepTenantEtaDelaysUseCase
     { get: vi.fn().mockResolvedValue({ enabled: false, channelMode: 'BOTH', morningHour: 7, morningCutoffHour: 9, delayThresholdMinutes: 20, smsBudgetSharePercent: 80 }) } as any, // tenantEtaSettingsReader
     makeWorkerMock() as any,   // propertyFileRetentionWorker
+    makeWorkerMock() as any,   // inspectorDocumentExpiryReminderWorker
     makeWorkerMock() as any,   // computeReliabilitySnapshotsUseCase
     { execute: vi.fn().mockResolvedValue('UP_TO_DATE') } as any, // ensureTodaySnapshotUseCase (also the startup backfill)
     makeWorkerMock() as any,   // runInspectorProgramDailyUseCase
@@ -109,6 +112,7 @@ describe('registerWorkers — cron schedules anchored to Australia/Sydney', () =
     ['auth.check-key-expiry', '0 3 * * *'],
     ['report.expire-files', '0 3 * * *'],
     ['property-file.retention', '0 4 * * *'],
+    ['inspector-document.expiry-reminder', '10 4 * * *'],
     ['property.geocode-retry', '*/15 * * * *'],
     ['appointment.import.sweep-abandoned', '0 * * * *'],
     ['rental-tenant-portal.expire-tokens', '*/15 * * * *'],
@@ -117,6 +121,8 @@ describe('registerWorkers — cron schedules anchored to Australia/Sydney', () =
     ['audit.retention', '30 3 * * *'],
     ['appointment.reject-unconfirmed', '0 * * * *'],
     ['service-group.cancel-empty', '20 0 * * *'],
+    ['service-group.expire-offers', '35 0 * * *'],
+    ['report-sync.alert-stuck', '*/20 * * * *'],
     ['inspector-notice.delivery-sweep', '*/5 * * * *'],
     ['inspector-notice.auto-archive', '45 3 * * *'],
     // day-plan.publish carries extra send options (singletonKey, expireInMinutes), so it

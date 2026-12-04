@@ -64,6 +64,7 @@ function makeActions(phase: string): Record<string, unknown> {
     checkIn: mockCheckIn,
     requestCheckOut: mockRequestCheckOut,
     confirmStep: null,
+    confirmSummary: vi.fn(),
     confirmSync: vi.fn(),
     confirmPastTime: vi.fn(),
     cancelConfirm: vi.fn(),
@@ -126,11 +127,24 @@ describe('AppointmentCard — content and structure', () => {
     expect(screen.getByTestId('confirmation-badge')).toBeInTheDocument();
   });
 
+  it('lets the service type wrap to two lines instead of truncating (#18)', () => {
+    renderWithProviders(
+      <AppointmentCard
+        appointment={{ ...baseAppointment, serviceTypeName: 'Routine Inspection and Condition Report' }}
+        today={TODAY}
+      />,
+    );
+    const title = screen.getByText('Routine Inspection and Condition Report');
+    expect(title).toHaveClass('line-clamp-2');
+    expect(title).not.toHaveClass('truncate');
+  });
+
   it('navigates to the detail when the card body is tapped, but not when an action is tapped', async () => {
     const user = userEvent.setup();
     const { container } = renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
     await user.click(screen.getByTestId('appointment-card-apt-1'));
-    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1');
+    // Carries the origin tab so the detail keeps Schedule active / backs out to it (C4 #19).
+    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1', { state: { from: 'schedule' } });
 
     mockNavigate.mockClear();
     await user.click(screen.getByTestId('card-more-actions'));
@@ -155,6 +169,42 @@ describe('AppointmentCard — content and structure', () => {
       unmount();
     }
   });
+
+  it('renders the presence-only alert badges from the alerts contract (D-#2)', () => {
+    renderWithProviders(
+      <AppointmentCard
+        appointment={{
+          ...baseAppointment,
+          alerts: { hasOpenIssue: true, keyRequired: true, hasKeyLocation: true, hasRestrictions: true },
+        }}
+        today={TODAY}
+      />,
+    );
+    expect(screen.getByTestId('alert-badge-issue')).toHaveTextContent('Maintenance issue');
+    expect(screen.getByTestId('alert-badge-key-required')).toHaveTextContent('Key required');
+    expect(screen.getByTestId('alert-badge-key-location')).toHaveTextContent('Key location');
+    const restrictions = screen.getByTestId('alert-badge-restrictions');
+    expect(restrictions).toHaveTextContent('Access restrictions');
+    // Presence-only: never the restriction text.
+    expect(restrictions.textContent?.trim()).toBe('Access restrictions');
+  });
+
+  it('shows no alert badges when alerts are all false or absent', () => {
+    const { rerender } = renderWithProviders(
+      <AppointmentCard
+        appointment={{
+          ...baseAppointment,
+          alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
+        }}
+        today={TODAY}
+      />,
+    );
+    expect(screen.queryByTestId('alert-badge-issue')).toBeNull();
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
+    // Absent alerts (e.g. an appointment mapped from the detail endpoint) must not throw.
+    rerender(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
+    expect(screen.queryByTestId('alert-badge-key-required')).toBeNull();
+  });
 });
 
 describe('AppointmentCard — check in / out', () => {
@@ -168,10 +218,30 @@ describe('AppointmentCard — check in / out', () => {
     expect(screen.getByTestId('card-primary-action')).toHaveTextContent('Check out');
   });
 
-  it('disables Check in on a future day with an availability note', () => {
+  it('shows "View details" (no Check in / menu) on a future day and navigates to the detail (#17)', async () => {
+    const user = userEvent.setup();
     renderWithProviders(<AppointmentCard appointment={{ ...baseAppointment, scheduledDate: '2099-01-01' }} today={TODAY} />);
-    expect(screen.getByTestId('card-primary-action')).toBeDisabled();
-    expect(screen.getByText('Available on inspection day')).toBeInTheDocument();
+    // A future job is view-only in the list: the action-less green "Check in" is
+    // replaced by a "View details" affordance, and the day-only ⋮ menu is gone.
+    expect(screen.queryByTestId('card-primary-action')).not.toBeInTheDocument();
+    expect(screen.queryByText('Available on inspection day')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('card-more-actions')).not.toBeInTheDocument();
+
+    const viewDetails = screen.getByTestId('card-view-details');
+    expect(viewDetails).toHaveTextContent('View details');
+    mockNavigate.mockClear();
+    await user.click(viewDetails);
+    expect(mockNavigate).toHaveBeenCalledWith('/schedule/apt-1', { state: { from: 'schedule' } });
+  });
+
+  it('allows Check in on a past-due day so an overdue job can still be completed (#13)', () => {
+    // A past-date SCHEDULED job must not be stuck behind the future-day gate — the
+    // backend accepts a start/finish after the scheduled day (no upper bound).
+    renderWithProviders(<AppointmentCard appointment={{ ...baseAppointment, scheduledDate: '2020-01-01' }} today={TODAY} />);
+    const primary = screen.getByTestId('card-primary-action');
+    expect(primary).toHaveTextContent('Check in');
+    expect(primary).not.toBeDisabled();
+    expect(screen.queryByText('Available on inspection day')).not.toBeInTheDocument();
   });
 
   it('checks in with the captured location and confirms with a time', async () => {
@@ -263,6 +333,18 @@ describe('AppointmentCard — more actions menu', () => {
     expect(screen.getByRole('menuitem', { name: "Can't do this job" })).toBeInTheDocument();
   });
 
+  // #15 — a card check-out shows a universal summary confirm before submitting
+  // (the quick card path would otherwise finish silently). The modal reads the
+  // target's code, address and window.
+  it('renders the check-out summary confirm when a card check-out awaits confirmation (#15)', () => {
+    mockActions = makeActions('IN_PROGRESS');
+    mockActions.confirmStep = 'SUMMARY';
+    renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
+    expect(screen.getByTestId('checkout-summary-modal')).toBeInTheDocument();
+    expect(screen.getByText('Check out of INS-0042?')).toBeInTheDocument();
+    expect(screen.getByText('123 Collins St')).toBeInTheDocument();
+  });
+
   it('opens the Can\'t do sheet from the menu', async () => {
     const user = userEvent.setup();
     renderWithProviders(<AppointmentCard appointment={baseAppointment} today={TODAY} />);
@@ -282,9 +364,9 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
     scheduledDate: TODAY,
   };
 
-  it('shows the Pending confirmation badge and the urgent "Unconfirmed" flag on the inspection day (T-0)', () => {
+  it('shows the Awaiting-tenant confirmation badge and the urgent "Unconfirmed" flag on the inspection day (T-0)', () => {
     renderWithProviders(<AppointmentCard appointment={unconfirmedToday} today={TODAY} />);
-    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Pending');
+    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Awaiting tenant');
     expect(screen.getByTestId('t1-warning')).toBeInTheDocument();
   });
 
@@ -292,7 +374,7 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
     renderWithProviders(
       <AppointmentCard appointment={{ ...unconfirmedToday, scheduledDate: TOMORROW }} today={TODAY} />,
     );
-    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Pending');
+    expect(screen.getByTestId('confirmation-badge')).toHaveTextContent('Awaiting tenant');
     expect(screen.getByTestId('t1-warning')).toBeInTheDocument();
   });
 
@@ -304,5 +386,31 @@ describe('AppointmentCard — awaiting tenant confirmation', () => {
       />,
     );
     expect(screen.queryByTestId('t1-warning')).not.toBeInTheDocument();
+  });
+
+  it('renders the two negative outcomes with distinct tones, kept distinct by label (#10)', () => {
+    // NO_RESPONSE (silence past the deadline, an unresolved risk) is the strong
+    // red pill (was a weak gray before). UNAVAILABLE (tenant answered they can't
+    // make it) is amber — a distinct tone so the two are not confused, and still
+    // distinguishable from PENDING (also amber) by label + icon.
+    const { rerender } = renderWithProviders(
+      <AppointmentCard
+        appointment={{ ...baseAppointment, rentalTenantConfirmation: RentalTenantConfirmationStatus.NO_RESPONSE }}
+        today={TODAY}
+      />,
+    );
+    const noResponse = screen.getByTestId('confirmation-badge');
+    expect(noResponse).toHaveClass('bg-pill-red');
+    expect(noResponse).toHaveTextContent('No response');
+
+    rerender(
+      <AppointmentCard
+        appointment={{ ...baseAppointment, rentalTenantConfirmation: RentalTenantConfirmationStatus.UNAVAILABLE }}
+        today={TODAY}
+      />,
+    );
+    const unavailable = screen.getByTestId('confirmation-badge');
+    expect(unavailable).toHaveClass('bg-pill-amber');
+    expect(unavailable).toHaveTextContent('Unavailable');
   });
 });

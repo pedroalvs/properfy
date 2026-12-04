@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import { Z_INDEX } from '@properfy/frontend-standards';
 import { Button } from '@/components/ui/Button';
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/Sheet';
-import { formatCivilDate, formatWallTimeWindow } from '@/lib/format-date';
+import { formatCivilDayLabel, formatWallTimeWindow } from '@/lib/format-date';
 import { formatCurrency } from '@/lib/format-currency';
 import type { MarketplaceOffer, OfferAcceptState } from '../types';
 
@@ -55,7 +55,7 @@ export function AcceptOfferModal({ offer, state, onConfirm, onCancel }: AcceptOf
         <div className="mt-4 space-y-2.5 text-sm">
           <Row label="Service" value={offer.serviceTypeName} />
           <Row label="Agency" value={offer.tenantName} />
-          <Row label="Date" value={formatCivilDate(offer.scheduledDate)} />
+          <Row label="Date" value={formatCivilDayLabel(offer.scheduledDate)} />
           <Row label="Time window" value={formatWallTimeWindow(offer.timeWindow)} />
           <Row
             label="Inspections"

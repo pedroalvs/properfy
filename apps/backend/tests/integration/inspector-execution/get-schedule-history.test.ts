@@ -52,6 +52,7 @@ const doneAppointment = {
   keyRequired: false,
   meetingLocation: null,
   executionStatus: 'FINISHED',
+  alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
   agencyName: 'Test Agency',
   propertyAddress: '1 Test St',
   suburb: 'Suburb',

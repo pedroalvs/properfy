@@ -64,9 +64,17 @@ export interface IInspectorRepository {
       baseGeocodedAt: Date | null;
       deletedAt: Date | null;
       photoStorageKey: string | null;
+      // Verified document columns, promoted on an approved document submission (D-#27).
+      insuranceFileKey: string | null;
+      insuranceExpiresAt: Date | null;
+      policeCheckFileKey: string | null;
+      policeCheckExpiresAt: Date | null;
       insuranceMetaJson: Record<string, unknown> | null;
       policeCheckMetaJson: Record<string, unknown> | null;
     }>,
+    // D-#27: an approved document submission promotes the verified columns inside
+    // the same transaction that flips the submission status (atomic promotion).
+    tx?: Prisma.TransactionClient,
   ): Promise<void>;
   /**
    * F01-1 heartbeat. Performs the whole update in one SQL statement and returns

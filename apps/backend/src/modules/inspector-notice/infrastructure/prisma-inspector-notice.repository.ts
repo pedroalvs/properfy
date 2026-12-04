@@ -351,6 +351,14 @@ export class PrismaInspectorNoticeRepository implements IInspectorNoticeReposito
     return rows[0]?.exists ?? false;
   }
 
+  async archiveActiveSystemByDedupeKeyPrefix(prefix: string, now: Date): Promise<number> {
+    const result = await this.prisma.inspectorNotice.updateMany({
+      where: { system_type: { not: null }, archived_at: null, dedupe_key: { startsWith: prefix } },
+      data: { archived_at: now },
+    });
+    return result.count;
+  }
+
   private async countRecipientsByNotice(
     ids: string[],
     onlyRead: boolean,

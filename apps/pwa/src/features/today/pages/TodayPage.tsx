@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { addCivilDays } from '@properfy/shared';
 import { useAuth } from '@/hooks/useAuth';
 import { useIsOnline } from '@/hooks/useIsOnline';
-import { useUnreadNoticeCount } from '@/features/announcements/hooks/useUnreadNoticeCount';
 import {
   subscribeQueue,
   getQueueSnapshot,
@@ -20,8 +19,9 @@ import { useCivilToday } from '../hooks/useCivilToday';
 import { TodayHeader } from '../components/TodayHeader';
 import { NextInspectionCard } from '../components/NextInspectionCard';
 import { ComingUpList } from '../components/ComingUpList';
-import { UnreadNoticesCard } from '../components/UnreadNoticesCard';
 import { TomorrowRouteCard } from '../components/TomorrowRouteCard';
+import { OverdueJobsLine } from '../components/OverdueJobsLine';
+import { ReportSyncPendingLine } from '@/features/report-sync';
 
 export function TodayPage() {
   const navigate = useNavigate();
@@ -31,7 +31,6 @@ export function TodayPage() {
   const tomorrow = addCivilDays(today, 1);
   const todayQuery = useDayPlan(today);
   const tomorrowQuery = useDayPlan(tomorrow);
-  const { count: unreadNotices } = useUnreadNoticeCount();
   const queue = useSyncExternalStore(subscribeQueue, getQueueSnapshot);
   const queueCount = queue.filter((action) => action.status === 'PENDING').length;
 
@@ -116,6 +115,10 @@ export function TodayPage() {
           stale={todayQuery.state === 'STALE'}
         />
 
+        <OverdueJobsLine />
+
+        <ReportSyncPendingLine />
+
         {empty ? (
           <EmptyState
             title="No inspections today"
@@ -134,8 +137,6 @@ export function TodayPage() {
             <ComingUpList stops={comingUp(plan)} total={total} />
           </>
         )}
-
-        <UnreadNoticesCard count={unreadNotices} />
 
         <TomorrowRouteCard date={tomorrow} query={tomorrowQuery} />
       </div>

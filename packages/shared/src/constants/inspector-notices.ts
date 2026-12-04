@@ -4,7 +4,7 @@
  * the multi-tenant exception in the F02-1 spec and CLAUDE.md §7 rule 1.
  */
 
-/** System-generated notice types. F04 raises ROUTE_*; F03 raises COMPLETION_REMINDER; F08 raises PERFORMANCE_MESSAGE; the T-1 sweep raises APPOINTMENT_AUTO_REJECTED. */
+/** System-generated notice types. F04 raises ROUTE_*; F03 raises COMPLETION_REMINDER; F08 raises PERFORMANCE_MESSAGE; the T-1 sweep raises APPOINTMENT_AUTO_REJECTED; the rental-tenant portal raises TENANT_CONFIRMED/TENANT_CANCELLED (C7 #35). */
 export const SYSTEM_INSPECTOR_NOTICE_TYPES = [
   'ROUTE_PUBLISHED', // F04 – critical (D1)
   // F04 – critical (D1). No longer emitted (the operator recalculate route that raised it
@@ -14,6 +14,11 @@ export const SYSTEM_INSPECTOR_NOTICE_TYPES = [
   'COMPLETION_REMINDER', // F03 – critical (D1)
   'PERFORMANCE_MESSAGE', // F08 – never critical (D1)
   'APPOINTMENT_AUTO_REJECTED', // T-1 unconfirmed sweep – not critical (in-app + push, no SMS blast)
+  'TENANT_CONFIRMED', // C7 #35 – rental tenant confirmed; not critical (push + in-app only)
+  'TENANT_CANCELLED', // C7 #35 – rental tenant declined/cancelled; not critical (push + in-app only)
+  'INSPECTOR_DOCUMENT_APPROVED', // D-#27 – a submitted document was approved; not critical
+  'INSPECTOR_DOCUMENT_REJECTED', // D-#27 – a submitted document was rejected (reason in body); not critical
+  'INSPECTOR_DOCUMENT_EXPIRING', // D-#27 – a verified document expires within 30 days; not critical
 ] as const;
 
 export type SystemInspectorNoticeType = (typeof SYSTEM_INSPECTOR_NOTICE_TYPES)[number];
@@ -28,6 +33,16 @@ export const SYSTEM_NOTICE_CRITICALITY: Record<SystemInspectorNoticeType, boolea
   // once; a critical notice would fire one SMS per job (bounded by the daily cap).
   // The in-app Announcements entry + push are enough to end the silent removal.
   APPOINTMENT_AUTO_REJECTED: false,
+  // Not critical (C7 #35): the rental tenant confirming/declining is a push-coverage
+  // feature — the in-app Announcement + push are the point. Keeping these off the SMS
+  // fallback avoids per-response SMS volume (the deliberate "notification volume" call).
+  TENANT_CONFIRMED: false,
+  TENANT_CANCELLED: false,
+  // D-#27: document review outcomes + the 30-day expiry reminder are nudges; the
+  // in-app Announcement + push carry them. Not critical (no SMS blast).
+  INSPECTOR_DOCUMENT_APPROVED: false,
+  INSPECTOR_DOCUMENT_REJECTED: false,
+  INSPECTOR_DOCUMENT_EXPIRING: false,
 };
 
 export function isCriticalSystemNoticeType(type: SystemInspectorNoticeType): boolean {
@@ -174,18 +189,43 @@ export function getInspectorNoticeDeliverExpireMinutes(recipientCount: number): 
  */
 export const COMPLETION_REMINDER_DEDUPE_PREFIX = 'completion-reminder';
 
+/**
+ * Whether the inspector has checked in yet. Part of the dedupe key so the
+ * "Check in" (NOT_STARTED) and "Check out" (IN_PROGRESS) reminders are DISTINCT
+ * notices — otherwise, once the "Check in" notice exists, the publish dedupe would
+ * suppress the "Check out" one and the reminder would never flip verbs (#25).
+ */
+export type CompletionReminderVariant = 'NOT_STARTED' | 'IN_PROGRESS';
+
 export interface CompletionReminderDedupeKeyParts {
   appointmentId: string;
   /** Civil date (`YYYY-MM-DD`) of the job in the agency timezone. */
   civilDate: string;
   inspectorId: string;
+  /** Execution phase; appended so NOT_STARTED and IN_PROGRESS are distinct keys (#25). */
+  variant?: CompletionReminderVariant;
 }
 
-/** `completion-reminder:{appointmentId}:{civilDate}:{inspectorId}` (L-F03-03, D22). */
+/**
+ * `completion-reminder:{appointmentId}:{civilDate}:{inspectorId}[:{variant}]` (L-F03-03,
+ * D22; variant added in #25). The appointment id stays at split index 1, so the Live
+ * Day prefix parser and `COMPLETION_REMINDER_DEDUPE_PREFIX` matchers are unaffected.
+ */
 export function buildCompletionReminderDedupeKey({
   appointmentId,
   civilDate,
   inspectorId,
+  variant,
 }: CompletionReminderDedupeKeyParts): string {
-  return `${COMPLETION_REMINDER_DEDUPE_PREFIX}:${appointmentId}:${civilDate}:${inspectorId}`;
+  const base = `${COMPLETION_REMINDER_DEDUPE_PREFIX}:${appointmentId}:${civilDate}:${inspectorId}`;
+  return variant ? `${base}:${variant}` : base;
+}
+
+/**
+ * The dedupe-key prefix matching **every** completion reminder of one appointment
+ * (all dates / inspectors / variants). Used to archive a job's reminders when it
+ * leaves SCHEDULED or its inspector is reassigned, so no ghost reminder lingers (#25).
+ */
+export function buildCompletionReminderAppointmentPrefix(appointmentId: string): string {
+  return `${COMPLETION_REMINDER_DEDUPE_PREFIX}:${appointmentId}:`;
 }

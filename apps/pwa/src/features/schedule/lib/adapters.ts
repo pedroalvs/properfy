@@ -83,6 +83,7 @@ export function mapInspectorAppointmentDetail(
     geofence: detail.geofence,
     lastFieldIssue: detail.lastFieldIssue ?? null,
     publishedServiceStartAt: detail.publishedServiceStartAt ?? null,
+    reportSyncPending: detail.reportSyncPending ?? null,
   };
 }
 
@@ -105,6 +106,8 @@ export function mapInspectorScheduleMonthItem(item: InspectorScheduleMonthItem):
     keyRequired: item.keyRequired,
     meetingLocation: item.meetingLocation,
     restrictions: null,
+    // #2 presence-only badge flags, straight from the extended schedule contract.
+    alerts: item.alerts,
     propertyLatitude: null,
     propertyLongitude: null,
     notes: null,

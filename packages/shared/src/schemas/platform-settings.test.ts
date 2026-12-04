@@ -427,3 +427,71 @@ describe('inspectorProgramSettingSchema', () => {
     expect(resolved.value).toEqual(defaults);
   });
 });
+
+describe('PLATFORM_SETTINGS_REGISTRY.offerExpiry', () => {
+  it('is born disabled — the sweep must be opt-in (C8 #22/#25)', () => {
+    expect(PLATFORM_SETTINGS_REGISTRY.offerExpiry.defaults).toEqual({ enabled: false });
+    expect(PLATFORM_SETTINGS_REGISTRY.offerExpiry.section).toBe('Marketplace offers');
+  });
+
+  it('accepts only a boolean enabled flag', () => {
+    const { schema } = PLATFORM_SETTINGS_REGISTRY.offerExpiry;
+    expect(schema.safeParse({ enabled: true }).success).toBe(true);
+    expect(schema.safeParse({ enabled: false }).success).toBe(true);
+    expect(schema.safeParse({}).success).toBe(false);
+    expect(schema.safeParse({ enabled: 'yes' }).success).toBe(false);
+  });
+
+  it('resolves to the disabled default when nothing is stored', () => {
+    const resolved = resolvePlatformSettingValue('offerExpiry', null);
+    expect(resolved.valid).toBe(true);
+    expect(resolved.value).toEqual({ enabled: false });
+  });
+
+  it('is a registered platform-setting key', () => {
+    expect(isPlatformSettingKey('offerExpiry')).toBe(true);
+  });
+});
+
+describe('PLATFORM_SETTINGS_REGISTRY.reportSync (#8)', () => {
+  const schema = PLATFORM_SETTINGS_REGISTRY.reportSync.schema;
+  const defaults = PLATFORM_SETTINGS_REGISTRY.reportSync.defaults;
+
+  it('is born ON with a 2-hour threshold and the right section (ratified D4)', () => {
+    expect(defaults).toEqual({ alertEnabled: true, alertThresholdHours: 2 });
+    expect(PLATFORM_SETTINGS_REGISTRY.reportSync.section).toBe('Report sync');
+    expect(isPlatformSettingKey('reportSync')).toBe(true);
+    expect(schema.safeParse(defaults).success).toBe(true);
+  });
+
+  it.each([
+    {},
+    { alertEnabled: 'yes', alertThresholdHours: 2 },
+    { alertEnabled: true, alertThresholdHours: 0 },
+    { alertEnabled: true, alertThresholdHours: 73 },
+    { alertEnabled: true, alertThresholdHours: 2.5 },
+  ])('rejects invalid %o', (value) => {
+    expect(schema.safeParse(value).success).toBe(false);
+  });
+
+  it.each([
+    { alertEnabled: false, alertThresholdHours: 1 },
+    { alertEnabled: true, alertThresholdHours: 72 },
+  ])('accepts valid %o', (value) => {
+    expect(schema.safeParse(value).success).toBe(true);
+  });
+
+  it('merges a partial stored value over the defaults', () => {
+    expect(resolvePlatformSettingValue('reportSync', { alertEnabled: false })).toEqual({
+      value: { alertEnabled: false, alertThresholdHours: 2 },
+      valid: true,
+    });
+  });
+
+  it('falls back to defaults on an invalid stored value', () => {
+    expect(resolvePlatformSettingValue('reportSync', { alertThresholdHours: 'soon' })).toEqual({
+      value: defaults,
+      valid: false,
+    });
+  });
+});

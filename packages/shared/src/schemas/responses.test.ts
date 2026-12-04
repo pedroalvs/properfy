@@ -346,6 +346,7 @@ describe('inspectorScheduleMonthResponseSchema', () => {
     meetingLocation: null,
     executionStatus: 'NOT_STARTED',
     agencyName: 'Test Agency',
+    alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
   };
 
   it('accepts the monthly schedule payload used by the PWA schedule screen', () => {
@@ -944,6 +945,8 @@ describe('inspectorEarningsSummaryResponseSchema', () => {
     currency: 'AUD',
     totalApproved: 1500.5,
     nextPayment: 250,
+    weekApproved: 120,
+    weekPending: 45,
     monthly: [
       { month: '2026-06', total: 500 },
       { month: '2026-07', total: 1000.5 },
@@ -954,11 +957,20 @@ describe('inspectorEarningsSummaryResponseSchema', () => {
     expect(inspectorEarningsSummaryResponseSchema.safeParse(valid).success).toBe(true);
   });
 
+  it('requires the weekApproved/weekPending "this week" figures (#26)', () => {
+    for (const field of ['weekApproved', 'weekPending'] as const) {
+      const { [field]: _omit, ...rest } = valid;
+      expect(inspectorEarningsSummaryResponseSchema.safeParse(rest).success).toBe(false);
+    }
+  });
+
   it('accepts a null currency with an empty monthly array', () => {
     const result = inspectorEarningsSummaryResponseSchema.safeParse({
       currency: null,
       totalApproved: 0,
       nextPayment: 0,
+      weekApproved: 0,
+      weekPending: 0,
       monthly: [],
     });
     expect(result.success).toBe(true);
@@ -1193,6 +1205,7 @@ describe('inspector schedule schemas — propertyCode (realty code)', () => {
     keyRequired: false,
     meetingLocation: null,
     executionStatus: 'NOT_STARTED',
+    alerts: { hasOpenIssue: false, keyRequired: false, hasKeyLocation: false, hasRestrictions: false },
   };
 
   it('retains propertyCode on a schedule item', () => {
@@ -1221,6 +1234,55 @@ describe('inspector schedule schemas — propertyCode (realty code)', () => {
     });
     expect(result.success).toBe(true);
     if (result.success) expect(result.data.propertyCode).toBe('ACM-PROP-0007');
+  });
+});
+
+describe('inspector schedule schemas — alert badges (D-#2)', () => {
+  const validItemBase = {
+    id: '4f6b0f66-3f43-4b0a-9c67-3a2b1f2ee401',
+    appointmentCode: 'INS-1001',
+    status: 'SCHEDULED',
+    scheduledDate: '2026-08-10',
+    timeSlotStart: '09:00',
+    timeSlotEnd: '12:00',
+    serviceTypeId: '4f6b0f66-3f43-4b0a-9c67-3a2b1f2ee402',
+    propertyId: '4f6b0f66-3f43-4b0a-9c67-3a2b1f2ee403',
+    rentalTenantConfirmationStatus: 'PENDING',
+    keyRequired: false,
+    meetingLocation: null,
+    executionStatus: 'NOT_STARTED',
+    alerts: { hasOpenIssue: true, keyRequired: false, hasKeyLocation: true, hasRestrictions: false },
+  };
+
+  it('carries the four presence-only alert booleans (mirrors the day-plan stop contract)', () => {
+    const result = inspectorScheduleItemSchema.safeParse(validItemBase);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.alerts).toEqual({
+        hasOpenIssue: true,
+        keyRequired: false,
+        hasKeyLocation: true,
+        hasRestrictions: false,
+      });
+    }
+  });
+
+  it('requires the alerts object (the card always receives it)', () => {
+    const { alerts: _omit, ...withoutAlerts } = validItemBase;
+    const result = inspectorScheduleItemSchema.safeParse(withoutAlerts);
+    expect(result.success).toBe(false);
+  });
+
+  it('inherits alerts on the month item', () => {
+    const result = inspectorScheduleMonthItemSchema.safeParse({
+      ...validItemBase,
+      propertyAddress: '12 Ocean St',
+      suburb: 'Bondi NSW',
+      serviceTypeName: 'Routine inspection',
+      flowType: 'ROUTINE',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.alerts.hasOpenIssue).toBe(true);
   });
 });
 

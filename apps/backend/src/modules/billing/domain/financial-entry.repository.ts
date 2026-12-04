@@ -56,6 +56,10 @@ export interface FinancialEntrySummary {
 export interface InspectorEarningsSummary {
   totalApproved: number;
   nextPayment: number;
+  /** Approved payout total for the current Monday–Sunday week (Sydney). */
+  weekApproved: number;
+  /** Pending payout total for the current Monday–Sunday week (Sydney). */
+  weekPending: number;
   currency: string | null;
   monthly: { month: string; total: number }[];
 }
@@ -81,8 +85,17 @@ export interface IFinancialEntryRepository {
     dateRange?: { effectiveFrom?: string; effectiveTo?: string },
     options?: { agencyScoped?: boolean },
   ): Promise<FinancialEntrySummary>;
-  /** Own-payout aggregates for the inspector earnings screen (see InspectorEarningsSummary). */
-  getInspectorEarningsSummary(inspectorId: string, monthlyFrom: Date): Promise<InspectorEarningsSummary>;
+  /**
+   * Own-payout aggregates for the inspector earnings screen (see InspectorEarningsSummary).
+   * `weekFrom`/`weekTo` bound the current Monday–Sunday week (Sydney) as a half-open UTC
+   * instant range `[weekFrom, weekTo)` for the `weekApproved`/`weekPending` figures.
+   */
+  getInspectorEarningsSummary(
+    inspectorId: string,
+    monthlyFrom: Date,
+    weekFrom: Date,
+    weekTo: Date,
+  ): Promise<InspectorEarningsSummary>;
   findByAppointmentAndType(appointmentId: string, entryType: FinancialEntryType): Promise<FinancialEntryEntity | null>;
   findByReferenceEntryIdAndType(referenceEntryId: string, entryType: FinancialEntryType): Promise<FinancialEntryEntity | null>;
   findAll(filters: FinancialEntryFilters, pagination: FinancialEntryPagination): Promise<FinancialEntryEntity[]>;

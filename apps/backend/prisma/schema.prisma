@@ -290,32 +290,33 @@ model User {
   updated_at         DateTime   @updatedAt
   deleted_at         DateTime?
 
-  sessions                   Session[]
-  password_reset_tokens      PasswordResetToken[]
-  password_history           PasswordHistory[]
-  tenant                     Tenant?               @relation(fields: [tenant_id], references: [id])
-  branch                     Branch?               @relation(fields: [branch_id], references: [id])
-  inspector                  Inspector?
-  created_appointments       Appointment[]         @relation("AppointmentCreatedBy")
-  done_marked_appointments   Appointment[]         @relation("AppointmentDoneMarkedBy")
-  done_checked_appointments  Appointment[]         @relation("AppointmentDoneCheckedBy")
-  created_service_groups     ServiceGroup[]        @relation("ServiceGroupCreatedBy")
-  initiated_entries          FinancialEntry[]      @relation("EntryInitiator")
-  approved_entries           FinancialEntry[]      @relation("EntryApprover")
-  voided_entries             FinancialEntry[]      @relation("EntryVoider")
-  generated_invoices         InspectorInvoice[]    @relation("InspectorInvoiceGeneratedBy")
-  paid_invoices              InspectorInvoice[]    @relation("InspectorInvoicePaidBy")
-  consent_changes            NotificationConsent[] @relation("NotificationConsentChangedBy")
-  requested_reports          Report[]
-  created_imports            AppointmentImport[]   @relation("importCreatedBy")
-  created_service_regions    ServiceRegion[]       @relation("ServiceRegionCreatedBy")
-  platform_settings_updated  PlatformSetting[]     @relation("PlatformSettingUpdatedBy")
-  authored_inspector_notices InspectorNotice[]     @relation("InspectorNoticeAuthor")
-  computed_day_plans         DayPlan[]             @relation("DayPlanComputedBy")
-  created_inspector_goals    InspectorGoal[]       @relation("InspectorGoalCreatedBy")
-  updated_inspector_goals    InspectorGoal[]       @relation("InspectorGoalUpdatedBy")
-  approved_reward_awards     RewardAward[]         @relation("RewardAwardApprovedBy")
-  voided_reward_awards       RewardAward[]         @relation("RewardAwardVoidedBy")
+  sessions                     Session[]
+  password_reset_tokens        PasswordResetToken[]
+  password_history             PasswordHistory[]
+  tenant                       Tenant?                       @relation(fields: [tenant_id], references: [id])
+  branch                       Branch?                       @relation(fields: [branch_id], references: [id])
+  inspector                    Inspector?
+  created_appointments         Appointment[]                 @relation("AppointmentCreatedBy")
+  done_marked_appointments     Appointment[]                 @relation("AppointmentDoneMarkedBy")
+  done_checked_appointments    Appointment[]                 @relation("AppointmentDoneCheckedBy")
+  created_service_groups       ServiceGroup[]                @relation("ServiceGroupCreatedBy")
+  initiated_entries            FinancialEntry[]              @relation("EntryInitiator")
+  approved_entries             FinancialEntry[]              @relation("EntryApprover")
+  voided_entries               FinancialEntry[]              @relation("EntryVoider")
+  generated_invoices           InspectorInvoice[]            @relation("InspectorInvoiceGeneratedBy")
+  paid_invoices                InspectorInvoice[]            @relation("InspectorInvoicePaidBy")
+  consent_changes              NotificationConsent[]         @relation("NotificationConsentChangedBy")
+  requested_reports            Report[]
+  created_imports              AppointmentImport[]           @relation("importCreatedBy")
+  created_service_regions      ServiceRegion[]               @relation("ServiceRegionCreatedBy")
+  platform_settings_updated    PlatformSetting[]             @relation("PlatformSettingUpdatedBy")
+  authored_inspector_notices   InspectorNotice[]             @relation("InspectorNoticeAuthor")
+  reviewed_inspector_documents InspectorDocumentSubmission[] @relation("InspectorDocumentReviewer")
+  computed_day_plans           DayPlan[]                     @relation("DayPlanComputedBy")
+  created_inspector_goals      InspectorGoal[]               @relation("InspectorGoalCreatedBy")
+  updated_inspector_goals      InspectorGoal[]               @relation("InspectorGoalUpdatedBy")
+  approved_reward_awards       RewardAward[]                 @relation("RewardAwardApprovedBy")
+  voided_reward_awards         RewardAward[]                 @relation("RewardAwardVoidedBy")
 
   @@index([tenant_id])
   @@index([tenant_id, role])
@@ -551,22 +552,24 @@ model Inspector {
   updated_at                 DateTime           @updatedAt
   deleted_at                 DateTime?
 
-  user                    User?                          @relation(fields: [user_id], references: [id])
-  availability_slots      InspectorAvailabilitySlot[]
-  appointments            Appointment[]
-  assigned_service_groups ServiceGroup[]
-  executions              InspectionExecution[]
-  field_events            InspectorFieldEvent[]
-  financial_entries       FinancialEntry[]
-  invoices                InspectorInvoice[]
-  inspector_regions       InspectorRegion[]
-  satisfaction_surveys    SatisfactionSurvey[]
-  notice_recipients       InspectorNoticeRecipient[]
-  push_subscriptions      InspectorPushSubscription[]
-  day_plans               DayPlan[]
-  reliability_snapshots   InspectorReliabilitySnapshot[]
-  reward_awards           RewardAward[]
-  scoped_goals            InspectorGoal[]                @relation("InspectorGoalScope")
+  user                      User?                             @relation(fields: [user_id], references: [id])
+  availability_slots        InspectorAvailabilitySlot[]
+  appointments              Appointment[]
+  assigned_service_groups   ServiceGroup[]
+  executions                InspectionExecution[]
+  field_events              InspectorFieldEvent[]
+  financial_entries         FinancialEntry[]
+  invoices                  InspectorInvoice[]
+  inspector_regions         InspectorRegion[]
+  satisfaction_surveys      SatisfactionSurvey[]
+  notice_recipients         InspectorNoticeRecipient[]
+  push_subscriptions        InspectorPushSubscription[]
+  day_plans                 DayPlan[]
+  reliability_snapshots     InspectorReliabilitySnapshot[]
+  reward_awards             RewardAward[]
+  scoped_goals              InspectorGoal[]                   @relation("InspectorGoalScope")
+  document_submissions      InspectorDocumentSubmission[]
+  document_expiry_reminders InspectorDocumentExpiryReminder[]
 
   @@index([status])
   @@index([user_id])
@@ -652,6 +655,75 @@ model InspectorPushSubscription {
   @@unique([endpoint])
   @@index([inspector_id, revoked_at])
   @@map("inspector_push_subscriptions")
+}
+
+// -----------------------------------------------------------------------------
+// Inspector document upload (D-#27) — platform-scoped (NO tenant_id), same
+// inspector-subject exception as InspectorNotice above. An inspector SUBMITS a
+// file for a document type; the submission sits IN_REVIEW (separate from the
+// inspector's verified columns) until an AM/OP APPROVES (promotes the file +
+// expiry to insurance_*/police_check_*) or REJECTS (reason). APPROVED rows are
+// the compliance history (D8 = retain): their file_key is never purged.
+// -----------------------------------------------------------------------------
+
+enum InspectorDocumentType {
+  INSURANCE
+  POLICE_CHECK
+}
+
+enum InspectorDocumentSubmissionStatus {
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model InspectorDocumentSubmission {
+  id                  String                            @id @default(uuid())
+  inspector_id        String
+  document_type       InspectorDocumentType
+  file_key            String
+  file_name           String?                           @db.VarChar(255)
+  size_bytes          BigInt?
+  // Inspector-declared at submission (D5); the reviewer may correct it on approve.
+  // Civil DATE, compared as civil days in platform tz (never an instant).
+  declared_expires_at DateTime                          @db.Date
+  status              InspectorDocumentSubmissionStatus @default(IN_REVIEW)
+  rejected_reason     String?                           @db.Text
+  submitted_at        DateTime                          @default(now())
+  reviewed_by_user_id String?
+  reviewed_at         DateTime?
+  // Stamped when the uploaded object is confirmed (magic-byte + size verified).
+  // Null = presigned but not yet confirmed; swept as an orphan after a grace period.
+  confirmed_at        DateTime?
+  created_at          DateTime                          @default(now())
+  updated_at          DateTime                          @updatedAt
+
+  inspector   Inspector @relation(fields: [inspector_id], references: [id], onDelete: Restrict)
+  reviewed_by User?     @relation("InspectorDocumentReviewer", fields: [reviewed_by_user_id], references: [id], onDelete: Restrict)
+
+  // NOTE: the "one confirmed IN_REVIEW submission per (inspector, document_type)"
+  // guarantee (D7) is a PARTIAL UNIQUE index added in raw SQL in the migration
+  // (WHERE status = 'IN_REVIEW' AND confirmed_at IS NOT NULL) — Prisma cannot
+  // express a partial unique in the schema.
+  @@index([inspector_id, document_type])
+  @@index([status])
+  @@index([confirmed_at])
+  @@map("inspector_document_submissions")
+}
+
+model InspectorDocumentExpiryReminder {
+  id            String                @id @default(uuid())
+  inspector_id  String
+  document_type InspectorDocumentType
+  // The verified expiry date this reminder was sent for (D6 dedupe key: one
+  // reminder per document per expiry cycle, across both channels).
+  expires_at    DateTime              @db.Date
+  reminded_at   DateTime              @default(now())
+
+  inspector Inspector @relation(fields: [inspector_id], references: [id], onDelete: Restrict)
+
+  @@unique([inspector_id, document_type, expires_at])
+  @@map("inspector_document_expiry_reminders")
 }
 
 model InspectorAvailabilitySlot {
@@ -1353,6 +1425,16 @@ model InspectionExecution {
   // A non-null value means the check-in was abandoned: every execution reader
   // treats the row as "not started", and a later start restarts the same row.
   abandoned_at                       DateTime?
+  // External report "awaiting sync" marker (#8, expand-only; no tenant_id — it rides
+  // the execution, scoped via the appointment). "Currently awaiting sync" =
+  // report_sync_pending_at IS NOT NULL AND report_sync_cleared_at IS NULL. `*_by` is
+  // the acting user (null for a SYSTEM auto-clear). `report_sync_alerted_at` is set by
+  // the QA sweep so a stuck report alerts the ops team at most once per episode.
+  report_sync_pending_at             DateTime?
+  report_sync_pending_by             String?
+  report_sync_cleared_at             DateTime?
+  report_sync_cleared_by             String?
+  report_sync_alerted_at             DateTime?
   created_at                         DateTime  @default(now())
   updated_at                         DateTime  @updatedAt
 
@@ -1364,6 +1446,8 @@ model InspectionExecution {
   @@index([finished_at])
   @@index([out_of_radius, started_at])
   @@index([out_of_window, started_at])
+  // Awaiting-sync ops list + QA sweep lookup (#8); the awaiting set is tiny.
+  @@index([report_sync_pending_at])
   @@map("inspection_executions")
 }
 
@@ -1586,9 +1670,9 @@ model InspectorInvoice {
   created_at              DateTime               @default(now())
   updated_at              DateTime               @updatedAt
 
-  inspector    Inspector     @relation(fields: [inspector_id], references: [id])
-  generatedBy  User?         @relation("InspectorInvoiceGeneratedBy", fields: [generated_by_user_id], references: [id])
-  paidBy       User?         @relation("InspectorInvoicePaidBy", fields: [paid_by_user_id], references: [id])
+  inspector     Inspector     @relation(fields: [inspector_id], references: [id])
+  generatedBy   User?         @relation("InspectorInvoiceGeneratedBy", fields: [generated_by_user_id], references: [id])
+  paidBy        User?         @relation("InspectorInvoicePaidBy", fields: [paid_by_user_id], references: [id])
   reward_awards RewardAward[] // Q12 (F08-6): rewards whose bonus line this invoice carries
 
   // Uniqueness on (inspector_id, period_start, period_end) is enforced by a SQL-managed PARTIAL
@@ -2170,12 +2254,12 @@ model RewardAward {
   created_at           DateTime          @default(now())
   updated_at           DateTime          @updatedAt
 
-  goal             InspectorGoal     @relation(fields: [goal_id], references: [id], onDelete: Restrict)
-  inspector        Inspector         @relation(fields: [inspector_id], references: [id], onDelete: Restrict)
-  approved_by      User?             @relation("RewardAwardApprovedBy", fields: [approved_by_user_id], references: [id])
-  voided_by        User?             @relation("RewardAwardVoidedBy", fields: [voided_by_user_id], references: [id])
+  goal              InspectorGoal     @relation(fields: [goal_id], references: [id], onDelete: Restrict)
+  inspector         Inspector         @relation(fields: [inspector_id], references: [id], onDelete: Restrict)
+  approved_by       User?             @relation("RewardAwardApprovedBy", fields: [approved_by_user_id], references: [id])
+  voided_by         User?             @relation("RewardAwardVoidedBy", fields: [voided_by_user_id], references: [id])
   inspector_invoice InspectorInvoice? @relation(fields: [inspector_invoice_id], references: [id], onDelete: Restrict)
-  financial_entry  FinancialEntry?   // Q12 (F08-6): the 1:1 original bonus ledger entry
+  financial_entry   FinancialEntry? // Q12 (F08-6): the 1:1 original bonus ledger entry
 
   @@unique([goal_id, inspector_id, period_start])
   @@index([status, period_end])

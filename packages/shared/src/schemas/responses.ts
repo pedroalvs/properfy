@@ -8,6 +8,9 @@ import { availableSlotSchema, storedAvailableSlotSchema } from './available-slot
 // cycle here typechecks fine and only explodes at runtime).
 import { portalSurveySchema } from './rental-tenant-portal';
 import { inspectorIssueSchema, inspectorLastFieldIssueSchema } from './field-events';
+// One-way edge: report-sync.ts defines its own instant helper and does NOT import
+// this file, so importing the marker here forms no cycle (#8).
+import { reportSyncPendingMarkerSchema } from './report-sync';
 // One-way edge: property-files.ts defines its own wire helpers and does NOT
 // import this file, so importing fileCountsSchema here forms no cycle (F10).
 import { fileCountsSchema } from './property-files';
@@ -393,6 +396,13 @@ export const appointmentResponseSchema = z.object({
    * Fastify response schema and an undeclared field is stripped on serialization.
    */
   inspectorIssue: inspectorIssueSchema.nullable().optional(),
+  /**
+   * External report "awaiting sync" marker (#8). Set only on a DONE job whose
+   * inspector declared the external Inspection App report not yet synced; null
+   * otherwise. An orthogonal flag — never an appointment status. Must stay declared
+   * here (undeclared fields are stripped on serialization).
+   */
+  reportSyncPending: reportSyncPendingMarkerSchema.nullable().optional(),
   createdByUserId: z.string().uuid(),
   doneCheckedByUserId: z.string().uuid().nullable().optional(),
   doneCheckedAt: instantStrNullable().optional(),
@@ -627,6 +637,12 @@ export const inspectorAppointmentDetailResponseSchema = z.object({
    * Optional so older clients / cached responses stay valid.
    */
   lastFieldIssue: inspectorLastFieldIssueSchema.nullable().optional(),
+  /**
+   * External report "awaiting sync" marker for this appointment (#8). Set only on a
+   * DONE job the inspector flagged as not-yet-synced to the external app; null
+   * otherwise. Drives the detail "Mark as synced" control (PWA).
+   */
+  reportSyncPending: reportSyncPendingMarkerSchema.nullable().optional(),
   /** App credentials linked to this appointment (live reference). */
   apps: z.array(appointmentAppSchema).default([]),
   agencyName: z.string().nullable().optional(),
@@ -932,6 +948,23 @@ export const inspectorScheduleItemSchema = z.object({
   meetingLocation: z.string().nullable(),
   executionStatus: z.enum(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']),
   agencyName: z.string().nullable().optional(),
+  /**
+   * Derived badge flags for the schedule card (#2) — the same presence-only alerts
+   * the day-plan stop carries (see `dayPlanStopSchema.alerts`). All reuse existing
+   * data (F10 issues, `key_required`, `key_location`, scheduling restrictions); the
+   * card never needs the restriction/key text. `alerts.keyRequired` mirrors the
+   * top-level `keyRequired`, exactly like the day-plan stop.
+   */
+  alerts: z.object({
+    /** A non-deleted F10 property issue is linked to this appointment. */
+    hasOpenIssue: z.boolean(),
+    /** The job needs keys (`appointment.key_required`). Mirrors the top-level `keyRequired`. */
+    keyRequired: z.boolean(),
+    /** A key-location note is present (`appointment.key_location`). */
+    hasKeyLocation: z.boolean(),
+    /** The appointment has scheduling restrictions (presence only, not the text). */
+    hasRestrictions: z.boolean(),
+  }),
 });
 
 export const inspectorScheduleResponseSchema = z.object({
@@ -970,6 +1003,12 @@ export const inspectorScheduleMonthResponseSchema = z.object({
   days: z.array(inspectorScheduleMonthDaySchema),
   appointments: z.array(inspectorScheduleMonthItemSchema),
   overdueAppointments: z.array(inspectorScheduleMonthItemSchema),
+  /**
+   * Count of the inspector's OWN jobs currently awaiting external-report sync (#8).
+   * Drives the compact "N reports awaiting sync" Today line, which is shown only when
+   * this is ≥ 1. The jobs themselves come from `GET /v1/inspector/report-sync-pending`.
+   */
+  reportSyncPendingCount: z.number().int().min(0).default(0),
 });
 
 // Mirrors FinishInspectionUseCase's actual output. The finish route validates its
@@ -1145,6 +1184,10 @@ export const inspectorEarningsSummaryResponseSchema = z.object({
   currency: z.string().nullable(),
   totalApproved: z.number(),
   nextPayment: z.number(),
+  // "This week" figures (#26): approved + pending payout totals for the current
+  // Monday–Sunday week in the platform timezone (Sydney).
+  weekApproved: z.number(),
+  weekPending: z.number(),
   monthly: z.array(z.object({
     month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Must be YYYY-MM'),
     total: z.number(),

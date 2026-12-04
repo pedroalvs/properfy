@@ -195,6 +195,17 @@ export const ROLE_ACTION_MATRIX: Record<string, RoleMatrixEntry> = {
     roles: ['CL_ADMIN', 'CL_USER'],
   },
 
+  // ── Inspector document submission (D-#27, platform-scoped) ───────────
+  // The inspector submits their own documents (presign/confirm/list own).
+  'inspector_document.submit': {
+    roles: ['INSP'],
+  },
+  // AM/OP review the submission queue, approve (promote the verified value) or
+  // reject across all inspectors (no tenant predicate — platform-scoped entity).
+  'inspector_document.review': {
+    roles: ['AM', 'OP'],
+  },
+
   // ── Service Groups & Marketplace ─────────────────────────────────────
   'service_group.create': {
     roles: ['AM', 'OP'],
@@ -371,6 +382,19 @@ export const ROLE_ACTION_MATRIX: Record<string, RoleMatrixEntry> = {
   },
   'inspector_program.view_own': {
     roles: ['INSP'],
+  },
+
+  // ── Report sync "awaiting sync" (#8 Onda D, platform-scoped ops surface) ──
+  // AM/OP (cross-tenant, platform-wide) see the ops list of jobs awaiting external
+  // report sync and may clear the marker. Agencies never reach this surface (the
+  // list carries the inspector's name — ops QA only). The inspector declares/clears
+  // the marker on its OWN jobs via own-scope (actor.inspectorId), NOT via a matrix
+  // key — there is no cross-inspector INSP action.
+  'report_sync.view': {
+    roles: ['AM', 'OP'],
+  },
+  'report_sync.resolve': {
+    roles: ['AM', 'OP'],
   },
 } as const;
 

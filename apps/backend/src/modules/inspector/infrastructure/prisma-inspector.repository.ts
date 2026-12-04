@@ -213,6 +213,7 @@ export class PrismaInspectorRepository implements IInspectorRepository {
       insuranceMetaJson: Record<string, unknown> | null;
       policeCheckMetaJson: Record<string, unknown> | null;
     }>,
+    tx?: Prisma.TransactionClient,
   ): Promise<void> {
     const updateData: Record<string, unknown> = {};
     if (data.name !== undefined) updateData['name'] = data.name;
@@ -253,7 +254,7 @@ export class PrismaInspectorRepository implements IInspectorRepository {
       updateData['insurance_meta_json'] = data.insuranceMetaJson;
     if (data.policeCheckMetaJson !== undefined)
       updateData['police_check_meta_json'] = data.policeCheckMetaJson;
-    await this.prisma.inspector.update({ where: { id }, data: updateData });
+    await (tx ?? this.prisma).inspector.update({ where: { id }, data: updateData });
   }
 
   // F01-1 heartbeat (contract 00.10). One statement so concurrent standalone

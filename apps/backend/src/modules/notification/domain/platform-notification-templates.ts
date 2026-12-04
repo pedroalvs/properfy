@@ -338,6 +338,28 @@ const INSPECTOR_UNABLE_ALERT_HTML = renderSystemEmailHtml({
     'released. Re-offer it to another inspector (directly or via a service group) when ready.</p>',
 });
 
+const OFFERS_EXPIRED_ALERT_HTML = renderSystemEmailHtml({
+  heading: 'Expired marketplace offers were hidden',
+  contentHtml:
+    '<p>The daily cleanup hid <strong>{{expiredOfferCount}}</strong> marketplace offer(s) ' +
+    'whose scheduled date or time window had already passed on <strong>{{sweepDate}}</strong> ' +
+    'without an inspector accepting.</p>' +
+    `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> the appointments were NOT ` +
+    'cancelled — they are still awaiting an inspector. Review them and re-offer the work (directly ' +
+    'or via a service group) when ready.</p>',
+});
+
+const REPORT_SYNC_STUCK_ALERT_HTML = renderSystemEmailHtml({
+  heading: 'A report is still awaiting sync',
+  contentHtml:
+    '<p>Appointment <strong>{{appointmentCode}}</strong> ({{agencyName}}) was completed by ' +
+    '<strong>{{inspectorName}}</strong>, but the external inspection-app report has been ' +
+    'awaiting sync for more than <strong>{{hoursAwaitingSync}} hours</strong>.</p>' +
+    `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> the job is still DONE — ` +
+    'follow up with the inspector to confirm the report synced, or clear the flag from the ' +
+    '"Awaiting sync" list once confirmed.</p>',
+});
+
 const GROUP_JOB_DETAILS_HTML =
   '<p>Group <strong>{{groupCode}}</strong> — {{jobCount}} job(s)<br>' +
   'Date: <strong>{{scheduledDate}}</strong><br>' +
@@ -539,6 +561,29 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
     subject: "Inspector couldn't complete appointment {{appointmentId}}",
     body: 'Inspector {{inspectorName}} reported from the property that they cannot complete the inspection for appointment {{appointmentId}}. Reason: {{fieldIssueReason}}. {{#if fieldIssueNote}}Note: {{fieldIssueNote}}. {{/if}}The job has been rejected and released — re-offer it when ready.',
     bodyHtml: INSPECTOR_UNABLE_ALERT_HTML,
+    notificationClass: 'TRANSACTIONAL',
+  },
+  {
+    // Daily stale-offer cleanup digest to the operational team (C8 #22/#25). The
+    // offers are hidden (PUBLISHED → DRAFT); the appointments are deliberately
+    // untouched. Payload keys: OFFERS_EXPIRED_ALERT_PAYLOAD_KEYS.
+    code: 'OFFERS_EXPIRED_ALERT',
+    channel: 'EMAIL',
+    subject: '{{expiredOfferCount}} expired marketplace offer(s) hidden on {{sweepDate}}',
+    body: 'The daily cleanup hid {{expiredOfferCount}} marketplace offer(s) whose scheduled date or time window had already passed on {{sweepDate}} without an inspector accepting. The appointments were NOT cancelled — they are still awaiting an inspector. Review and re-offer the work when ready.',
+    bodyHtml: OFFERS_EXPIRED_ALERT_HTML,
+    notificationClass: 'TRANSACTIONAL',
+  },
+  {
+    // Per-job QA alert when a DONE job's external report stays unsynced past the
+    // threshold (#8). TRANSACTIONAL so it is always sent and cap-exempt; recipient is
+    // the ops team. Never carries the inspector's raw coordinates (§7.9). Payload keys:
+    // REPORT_SYNC_STUCK_ALERT_PAYLOAD_KEYS.
+    code: 'REPORT_SYNC_STUCK_ALERT',
+    channel: 'EMAIL',
+    subject: 'Report for {{appointmentCode}} awaiting sync for {{hoursAwaitingSync}}h',
+    body: 'Appointment {{appointmentCode}} ({{agencyName}}) was completed by {{inspectorName}}, but the external inspection-app report has been awaiting sync for more than {{hoursAwaitingSync}} hours. The job is still DONE — follow up with the inspector, or clear the flag from the "Awaiting sync" list once confirmed.',
+    bodyHtml: REPORT_SYNC_STUCK_ALERT_HTML,
     notificationClass: 'TRANSACTIONAL',
   },
   {

@@ -132,4 +132,12 @@ export interface IInspectorNoticeRepository {
 
   // F08 guard (L-F08-06)
   existsSystemNoticeByDedupeKeyPrefixSince(prefix: string, since: Date): Promise<boolean>;
+
+  /**
+   * Archive every still-active system notice whose `dedupe_key` starts with `prefix`
+   * (the completion-reminder cleanup, #25 — e.g. all reminders of one appointment when
+   * it leaves SCHEDULED, or one variant's key when the verb flips). Returns how many
+   * rows flipped.
+   */
+  archiveActiveSystemByDedupeKeyPrefix(prefix: string, now: Date): Promise<number>;
 }

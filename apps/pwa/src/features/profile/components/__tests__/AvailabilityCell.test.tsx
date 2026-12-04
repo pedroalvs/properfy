@@ -55,4 +55,20 @@ describe('AvailabilityCell', () => {
     render(<AvailabilityCell active={true} override={false} label="AM" />);
     expect(screen.getByTestId('availability-cell').className).not.toContain('min-h-touch');
   });
+
+  it('marks an active cell with a check icon, and shows none when off (#28)', () => {
+    const { rerender } = render(<AvailabilityCell active override={false} label="AM" />);
+    expect(screen.getByTestId('availability-check')).toBeInTheDocument();
+    // The visible selection must not change the accessible name.
+    expect(screen.getByTestId('availability-cell')).toHaveTextContent('AM');
+    rerender(<AvailabilityCell active={false} override={false} label="AM" />);
+    expect(screen.queryByTestId('availability-check')).not.toBeInTheDocument();
+  });
+
+  it('renders an unselected cell as outlined (white + border), not a muted fill (#28)', () => {
+    render(<AvailabilityCell active={false} override={false} label="PM" />);
+    const cell = screen.getByTestId('availability-cell');
+    expect(cell.className).toContain('border');
+    expect(cell.className).not.toContain('bg-muted');
+  });
 });

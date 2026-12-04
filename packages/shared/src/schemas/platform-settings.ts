@@ -186,6 +186,57 @@ export const DEFAULT_INSPECTOR_PROGRAM: InspectorProgramSetting = {
   earlyAccess: { enabled: false, hours: 12, minLevel: InspectorLevel.GOLD, enabledAt: null },
 };
 
+/**
+ * Opt-in stale-offer cleanup (C8 #22/#25). When enabled, a daily platform sweep
+ * hides (unpublishes → DRAFT) PUBLISHED marketplace offers whose Sydney date/window
+ * has elapsed unaccepted, and emails the operational team. Born disabled — nothing
+ * runs until AM/OP enable it. It never cancels/rejects the appointment (the overdue
+ * auto-cancel was deliberately removed); member appointments stay in their status.
+ */
+export const offerExpirySettingSchema = z.object({ enabled: z.boolean() });
+export type OfferExpirySetting = z.infer<typeof offerExpirySettingSchema>;
+
+/**
+ * Inspector document retention (D-#27 D8 — Pedro ratified RETAIN prior verified
+ * files for compliance, diverging from the lean default). APPROVED submissions
+ * are the compliance history: their stored file is NEVER purged while
+ * `keepApprovedForever` is true (the compliance-safe default) or within
+ * `approvedRetentionYears`. Only unconfirmed/superseded/rejected objects are
+ * ever cleaned up — never an APPROVED file inside the retention window.
+ */
+export const inspectorDocumentRetentionSettingSchema = z
+  .object({
+    keepApprovedForever: z.boolean(),
+    approvedRetentionYears: z.number().int().min(1).max(50).nullable(),
+  })
+  .refine((v) => v.keepApprovedForever || v.approvedRetentionYears !== null, {
+    message: 'Set a retention period or keep approved files forever',
+    path: ['approvedRetentionYears'],
+  });
+export type InspectorDocumentRetentionSetting = z.infer<
+  typeof inspectorDocumentRetentionSettingSchema
+>;
+export const DEFAULT_INSPECTOR_DOCUMENT_RETENTION: InspectorDocumentRetentionSetting = {
+  keepApprovedForever: true,
+  approvedRetentionYears: null,
+};
+
+/**
+ * External report "awaiting sync" QA alert (#8 Onda D). When an inspector finishes
+ * a job whose external Inspection App report is not yet synced, Properfy records an
+ * orthogonal "awaiting sync" marker on the execution. A periodic sweep alerts the
+ * operations team once per job that stays awaiting sync longer than
+ * `alertThresholdHours`. `alertEnabled` governs ONLY the alert — the per-job marker
+ * and the ops list keep working when it is off. Born ON (2h) per the ratified D4.
+ * This never cancels/rejects an appointment (the overdue auto-cancel stays removed).
+ */
+export const reportSyncSettingSchema = z.object({
+  alertEnabled: z.boolean(),
+  alertThresholdHours: z.number().int().min(1).max(72),
+});
+export type ReportSyncSetting = z.infer<typeof reportSyncSettingSchema>;
+export const DEFAULT_REPORT_SYNC: ReportSyncSetting = { alertEnabled: true, alertThresholdHours: 2 };
+
 export const PLATFORM_SETTINGS_REGISTRY = {
   fieldEvents: {
     schema: fieldEventsSettingSchema,
@@ -234,6 +285,21 @@ export const PLATFORM_SETTINGS_REGISTRY = {
     schema: inspectorProgramSettingSchema,
     defaults: DEFAULT_INSPECTOR_PROGRAM,
     section: 'Inspector program',
+  },
+  offerExpiry: {
+    schema: offerExpirySettingSchema,
+    defaults: { enabled: false },
+    section: 'Marketplace offers',
+  },
+  inspectorDocumentRetention: {
+    schema: inspectorDocumentRetentionSettingSchema,
+    defaults: DEFAULT_INSPECTOR_DOCUMENT_RETENTION,
+    section: 'Inspector documents',
+  },
+  reportSync: {
+    schema: reportSyncSettingSchema,
+    defaults: DEFAULT_REPORT_SYNC,
+    section: 'Report sync',
   },
 } as const satisfies Record<string, { schema: z.ZodTypeAny; defaults: unknown; section: string }>;
 

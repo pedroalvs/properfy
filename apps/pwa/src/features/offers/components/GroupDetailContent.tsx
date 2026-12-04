@@ -1,7 +1,7 @@
 import { PROPERTY_TYPE_LABELS } from '@properfy/shared';
 import { Button } from '@/components/ui/Button';
 import { formatCurrency } from '@/lib/format-currency';
-import { formatCivilDate, formatWallTimeRange, formatWallTimeWindow } from '@/lib/format-date';
+import { formatCivilDayLabel, formatWallTimeRange, formatWallTimeWindow } from '@/lib/format-date';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { useSnackbar } from '@/hooks/useSnackbar';
 import { PROPERTY_TYPE_ICONS } from '../lib/property-type-icon';
@@ -68,7 +68,7 @@ export function GroupDetailContent({ groupId, onAccept, accepting }: Props) {
             <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
               <span className="text-sm font-semibold text-foreground">{data.serviceTypeName}</span>
               <span className="text-sm text-muted-foreground">{formatWallTimeWindow(data.timeWindow)}</span>
-              <span className="text-xs text-muted-foreground">{formatCivilDate(data.scheduledDate)}</span>
+              <span className="text-xs text-muted-foreground">{formatCivilDayLabel(data.scheduledDate)}</span>
             </div>
 
             {/* Stops numbered 1..N to mirror the numbered pins on the map. The

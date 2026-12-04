@@ -27,6 +27,10 @@ const buttonVariants = cva(
           'h-[54px] rounded-[12px] bg-destructive text-destructive-foreground hover:bg-destructive/90 active:bg-destructive/80',
         delete: 'rounded-full px-0 min-w-touch bg-transparent text-destructive hover:bg-destructive/10',
         icon: 'rounded-full px-0 min-w-touch bg-transparent text-muted-foreground hover:bg-foreground/5',
+        // A de-emphasised text link that still meets the 44px touch floor (min-h-touch
+        // from the base). For secondary actions sitting beside a primary one (e.g. the
+        // offer card's "View details" next to "Accept offer", #23).
+        link: 'bg-transparent px-2 text-primary underline-offset-2 hover:underline active:text-primary/80',
       },
       block: { true: 'w-full' },
     },
