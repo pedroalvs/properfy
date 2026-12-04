@@ -14,6 +14,8 @@ interface ScheduleMonthViewModel {
   days: InspectorScheduleMonthDay[];
   appointments: InspectorAppointment[];
   overdueAppointments: InspectorAppointment[];
+  /** Count of the inspector's own jobs awaiting external report sync (#8). */
+  reportSyncPendingCount: number;
 }
 
 export function useScheduleMonth() {
@@ -28,6 +30,7 @@ export function useScheduleMonth() {
       days: response.data.days,
       appointments: response.data.appointments.map(mapInspectorScheduleMonthItem),
       overdueAppointments: response.data.overdueAppointments.map(mapInspectorScheduleMonthItem),
+      reportSyncPendingCount: response.data.reportSyncPendingCount ?? 0,
     }),
     staleTime: 5 * 60 * 1000,
     gcTime: 24 * 60 * 60 * 1000,

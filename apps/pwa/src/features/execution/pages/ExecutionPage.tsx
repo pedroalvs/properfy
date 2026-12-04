@@ -42,6 +42,7 @@ export function ExecutionPage() {
     retry,
     confirmStep,
     confirmSync,
+    declineSync,
     confirmPastTime,
     cancelConfirm,
     isStarting,
@@ -150,11 +151,6 @@ export function ExecutionPage() {
     requestCheckOut(location, { hasInspectionAppLink, isPastScheduledEnd: appointmentPastEnd });
   };
 
-  const handleSyncDeclined = () => {
-    cancelConfirm();
-    showInfo('Sync the inspection in the Inspection App before completing.');
-  };
-
   const handleSaveExit = () => {
     navigate('/schedule');
   };
@@ -228,7 +224,7 @@ export function ExecutionPage() {
       </div>
 
       {state.phase === 'FINISHING' && confirmStep === 'SYNC' && (
-        <SyncConfirmModal onConfirm={confirmSync} onCancel={handleSyncDeclined} />
+        <SyncConfirmModal onConfirm={confirmSync} onCancel={declineSync} />
       )}
 
       {state.phase === 'FINISHING' && confirmStep === 'PAST_TIME' && (

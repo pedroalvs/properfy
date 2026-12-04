@@ -21,6 +21,7 @@ import { AppsSection } from '../components/AppsSection';
 import { JobDetailsSection } from '../components/JobDetailsSection';
 import { StartInspectionButton } from '../components/StartInspectionButton';
 import { PropertyFilesSection } from '@/features/property-files';
+import { ReportSyncPendingBanner } from '@/features/report-sync';
 import { useInspectorAppointment } from '../hooks/useInspectorAppointment';
 import { useLocalExecutionState } from '@/features/execution/hooks/useLocalExecutionState';
 import { getErrorMessage } from '@/lib/api-error';
@@ -179,6 +180,16 @@ export function AppointmentDetailPage() {
             </span>
           </div>
         </Card>
+
+        {/* External report "awaiting sync" (#8 Onda D) — shown when the job finished
+            with its Inspection-App report not yet synced. "Mark as synced" clears it
+            (online-only); the banner disappears once the detail refetches. */}
+        {apt.reportSyncPending && (
+          <ReportSyncPendingBanner
+            appointmentId={apt.id}
+            declaredAt={apt.reportSyncPending.declaredAt}
+          />
+        )}
 
         {/* "Check on this inspection" (D-#9) — surfaces maintenance issues, keys and
             restrictions at the top so the inspector sees them before scrolling. Reorder

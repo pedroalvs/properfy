@@ -12,9 +12,9 @@ export function SyncConfirmModal({ onConfirm, onCancel }: SyncConfirmModalProps)
       icon={RefreshCw}
       iconClassName="text-primary"
       title="Is this inspection synced to the Inspection App?"
-      description="If not, sync it in the Inspection App first, then come back to complete."
+      description="If it's not synced yet, we'll still complete the job and remind you to sync it later."
       confirmLabel="Yes, it's synced"
-      cancelLabel="No, not yet"
+      cancelLabel="No — complete & remind me"
       onConfirm={onConfirm}
       onCancel={onCancel}
       testId="sync-confirm-modal"

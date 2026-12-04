@@ -260,7 +260,7 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
       </MoreActionsMenu>
 
       {actions.confirmStep === 'SYNC' && (
-        <SyncConfirmModal onConfirm={actions.confirmSync} onCancel={actions.cancelConfirm} />
+        <SyncConfirmModal onConfirm={actions.confirmSync} onCancel={actions.declineSync} />
       )}
       {actions.confirmStep === 'PAST_TIME' && (
         <PastTimeConfirmModal onConfirm={actions.confirmPastTime} onCancel={actions.cancelConfirm} />

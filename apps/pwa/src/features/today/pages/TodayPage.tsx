@@ -21,6 +21,7 @@ import { NextInspectionCard } from '../components/NextInspectionCard';
 import { ComingUpList } from '../components/ComingUpList';
 import { TomorrowRouteCard } from '../components/TomorrowRouteCard';
 import { OverdueJobsLine } from '../components/OverdueJobsLine';
+import { ReportSyncPendingLine } from '@/features/report-sync';
 
 export function TodayPage() {
   const navigate = useNavigate();
@@ -115,6 +116,8 @@ export function TodayPage() {
         />
 
         <OverdueJobsLine />
+
+        <ReportSyncPendingLine />
 
         {empty ? (
           <EmptyState

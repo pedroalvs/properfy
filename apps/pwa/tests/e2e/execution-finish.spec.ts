@@ -111,22 +111,39 @@ test.describe('Execution finish confirmations', () => {
     );
   });
 
-  test('declining sync keeps the inspection in finishing and guides the inspector', async ({ page }) => {
+  test('declining sync completes the job AND flags the report awaiting sync (#8)', async ({ page }) => {
     const { finishCalls } = await setupExecutionAtFinishing(page, {
       scheduledDate: '2099-12-31',
       withInspectionAppLink: true,
     });
 
+    // Declare route (POST /report-sync-pending) — counts calls to prove the flag is set.
+    let declareCalls = 0;
+    await page.route(
+      (url) =>
+        url.origin === API &&
+        url.pathname === `/v1/inspector/appointments/${APPOINTMENT_ID}/report-sync-pending`,
+      (route) => {
+        declareCalls += 1;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            data: { appointmentId: APPOINTMENT_ID, reportSyncPending: { declaredAt: '2026-07-20T10:00:00.000Z' } },
+          }),
+        });
+      },
+    );
+
     await page.getByTestId('submit-button').click();
     await expect(page.getByTestId('sync-confirm-modal')).toBeVisible();
 
+    // "No" no longer blocks — the job completes to DONE and the report is flagged.
     await page.getByTestId('sync-confirm-no').click();
     await expect(page.getByTestId('sync-confirm-modal')).not.toBeVisible();
-    await expect(
-      page.getByText('Sync the inspection in the Inspection App before completing.'),
-    ).toBeVisible();
-    await expect(page.getByTestId('submit-button')).toBeVisible();
-    expect(finishCalls()).toBe(0);
+    await expect(page.getByText('Inspection Complete')).toBeVisible();
+    expect(finishCalls()).toBe(1);
+    await expect.poll(() => declareCalls).toBe(1);
   });
 
   test('sync confirmation chains into the past-time warning and completes', async ({ page }) => {

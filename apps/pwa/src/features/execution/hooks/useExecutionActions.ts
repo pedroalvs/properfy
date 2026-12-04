@@ -6,12 +6,23 @@ import { vibrateTap } from '@/lib/haptics';
 import { useLocalExecutionState } from './useLocalExecutionState';
 import { useStartInspection } from './useStartInspection';
 import { useFinishInspection } from './useFinishInspection';
+import { useDeclareReportSyncPending } from '@/features/report-sync/hooks/useReportSync';
 import type { CapturedLocation } from '../types';
 
 export type FinishConfirmStep = 'SYNC' | 'PAST_TIME' | null;
 
 const OFFLINE_CHECKOUT_MESSAGE =
   "You're offline. Check-out saved and will sync automatically.";
+
+interface SubmitOptions {
+  /**
+   * The inspector answered "No" to the sync question (#8 Onda D): finish the job
+   * AND declare its external report "awaiting sync". Only attempted on an online
+   * finish — a queued (offline) finish skips it (the flag is set from the detail
+   * later), and a declare failure never undoes the completed job.
+   */
+  declareReportSyncPending?: boolean;
+}
 
 /** 24h HH:mm in the given timezone — matches the "Checked in at …" toast. */
 function formatCheckoutTime(iso: string, timeZone: string): string {
@@ -44,10 +55,15 @@ export function useExecutionActions(appointmentId: string) {
   const { state, updateState, clearState, isRestored } = useLocalExecutionState(appointmentId);
   const startMutation = useStartInspection();
   const finishMutation = useFinishInspection();
+  const declareReportSyncMutation = useDeclareReportSyncPending();
   const timeZone = useEffectiveTimezone();
   const { showSuccess, showInfo } = useSnackbar();
   const [confirmStep, setConfirmStep] = useState<FinishConfirmStep>(null);
-  const pendingRef = useRef<{ location: CapturedLocation; isPastScheduledEnd: boolean } | null>(null);
+  const pendingRef = useRef<{
+    location: CapturedLocation;
+    isPastScheduledEnd: boolean;
+    declareReportSyncPending: boolean;
+  } | null>(null);
 
   // Check-in. Writes IN_PROGRESS only on success — a rejected check-in (e.g. a
   // 422 GEOFENCE_OUT_OF_RADIUS under BLOCK) leaves no local draft and the error
@@ -65,7 +81,8 @@ export function useExecutionActions(appointmentId: string) {
   );
 
   const submit = useCallback(
-    async (location: CapturedLocation) => {
+    async (location: CapturedLocation, options?: SubmitOptions) => {
+      const declareReportSyncPending = options?.declareReportSyncPending ?? false;
       updateState({ phase: 'SUBMITTING', finishLocation: location });
       try {
         const result = await finishMutation.mutateAsync({ appointmentId, location });
@@ -74,9 +91,27 @@ export function useExecutionActions(appointmentId: string) {
         // claims a server time — it only promises a later sync.
         vibrateTap();
         if (result.queued) {
+          // The declare write is online-only and requires the job to be DONE on
+          // the server; a queued finish isn't yet, so we skip it (#8). The
+          // inspector sets "awaiting sync" from the detail once back online.
           showInfo(OFFLINE_CHECKOUT_MESSAGE);
-        } else {
-          showSuccess(`Checked out at ${formatCheckoutTime(location.capturedAt, timeZone)}`);
+          return;
+        }
+        const checkedOut = `Checked out at ${formatCheckoutTime(location.capturedAt, timeZone)}`;
+        if (!declareReportSyncPending) {
+          showSuccess(checkedOut);
+          return;
+        }
+        // "No" at the sync question (#8): the job is already DONE — now flag its
+        // external report "awaiting sync". A failure here must NOT undo the
+        // completed job; the inspector can still set the flag from the detail.
+        try {
+          await declareReportSyncMutation.mutateAsync(appointmentId);
+          showSuccess(`${checkedOut}. We'll remind you to sync the report.`);
+        } catch {
+          showInfo(
+            `${checkedOut}. Couldn't flag it as awaiting sync — you can do that from the job detail.`,
+          );
         }
       } catch (err) {
         updateState({
@@ -86,7 +121,7 @@ export function useExecutionActions(appointmentId: string) {
         });
       }
     },
-    [appointmentId, finishMutation, updateState, showSuccess, showInfo, timeZone],
+    [appointmentId, finishMutation, declareReportSyncMutation, updateState, showSuccess, showInfo, timeZone],
   );
 
   // Request check-out. Moves IN_PROGRESS → FINISHING (the card comes straight
@@ -96,12 +131,16 @@ export function useExecutionActions(appointmentId: string) {
     (location: CapturedLocation, ctx: CheckOutContext) => {
       updateState((prev) => (prev.phase === 'IN_PROGRESS' ? { ...prev, phase: 'FINISHING' } : prev));
       if (ctx.hasInspectionAppLink) {
-        pendingRef.current = { location, isPastScheduledEnd: ctx.isPastScheduledEnd };
+        pendingRef.current = {
+          location,
+          isPastScheduledEnd: ctx.isPastScheduledEnd,
+          declareReportSyncPending: false,
+        };
         setConfirmStep('SYNC');
         return;
       }
       if (ctx.isPastScheduledEnd) {
-        pendingRef.current = { location, isPastScheduledEnd: true };
+        pendingRef.current = { location, isPastScheduledEnd: true, declareReportSyncPending: false };
         setConfirmStep('PAST_TIME');
         return;
       }
@@ -110,6 +149,8 @@ export function useExecutionActions(appointmentId: string) {
     [submit, updateState],
   );
 
+  // "Yes, it's synced" — finish normally (unchanged). A past-time job still
+  // chains into the past-time confirmation first.
   const confirmSync = useCallback(() => {
     const pending = pendingRef.current;
     if (pending?.isPastScheduledEnd) {
@@ -118,14 +159,35 @@ export function useExecutionActions(appointmentId: string) {
     }
     setConfirmStep(null);
     pendingRef.current = null;
-    if (pending) submit(pending.location);
+    if (pending) submit(pending.location, { declareReportSyncPending: false });
+  }, [submit]);
+
+  // "No — complete & remind me" (#8 Onda D, FR-001): finish the job AND declare
+  // "awaiting sync". No longer blocks completion. A past-time job still chains
+  // into the past-time confirmation first, carrying the declare intent.
+  const declineSync = useCallback(() => {
+    const pending = pendingRef.current;
+    if (!pending) {
+      setConfirmStep(null);
+      return;
+    }
+    pending.declareReportSyncPending = true;
+    if (pending.isPastScheduledEnd) {
+      setConfirmStep('PAST_TIME');
+      return;
+    }
+    setConfirmStep(null);
+    pendingRef.current = null;
+    submit(pending.location, { declareReportSyncPending: true });
   }, [submit]);
 
   const confirmPastTime = useCallback(() => {
     const pending = pendingRef.current;
     setConfirmStep(null);
     pendingRef.current = null;
-    if (pending) submit(pending.location);
+    if (pending) {
+      submit(pending.location, { declareReportSyncPending: pending.declareReportSyncPending });
+    }
   }, [submit]);
 
   const cancelConfirm = useCallback(() => {
@@ -153,6 +215,7 @@ export function useExecutionActions(appointmentId: string) {
     retry,
     confirmStep,
     confirmSync,
+    declineSync,
     confirmPastTime,
     cancelConfirm,
     isStarting: startMutation.isPending,

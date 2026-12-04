@@ -5,6 +5,7 @@ import type { CapturedLocation, ExecutionState } from '../../types';
 
 const mockStartMutateAsync = vi.fn();
 const mockFinishMutateAsync = vi.fn();
+const mockDeclareReportSyncMutateAsync = vi.fn();
 const mockUpdateState = vi.fn();
 const mockClearState = vi.fn();
 let mockState: ExecutionState;
@@ -22,6 +23,9 @@ vi.mock('../useStartInspection', () => ({
 }));
 vi.mock('../useFinishInspection', () => ({
   useFinishInspection: () => ({ mutateAsync: mockFinishMutateAsync, isPending: false }),
+}));
+vi.mock('@/features/report-sync/hooks/useReportSync', () => ({
+  useDeclareReportSyncPending: () => ({ mutateAsync: mockDeclareReportSyncMutateAsync, isPending: false }),
 }));
 
 const mockShowSuccess = vi.fn();
@@ -64,6 +68,7 @@ describe('useExecutionActions', () => {
   beforeEach(() => {
     mockStartMutateAsync.mockReset();
     mockFinishMutateAsync.mockReset();
+    mockDeclareReportSyncMutateAsync.mockReset().mockResolvedValue(undefined);
     mockUpdateState.mockReset();
     mockClearState.mockReset();
     mockShowSuccess.mockReset();
@@ -199,6 +204,116 @@ describe('useExecutionActions', () => {
     await waitFor(() =>
       expect(mockUpdateState).toHaveBeenCalledWith(
         expect.objectContaining({ phase: 'ERROR', errorMessage: 'Submission failed' }),
+      ),
+    );
+  });
+
+  it('declineSync finishes the job (online) AND declares the report awaiting sync (#8)', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: false });
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+    });
+    expect(result.current.confirmStep).toBe('SYNC');
+
+    await act(async () => {
+      result.current.declineSync();
+    });
+
+    // The job still completes (no longer blocked) ...
+    expect(result.current.confirmStep).toBeNull();
+    expect(mockFinishMutateAsync).toHaveBeenCalledWith({ appointmentId: 'apt-1', location });
+    await waitFor(() =>
+      expect(mockUpdateState).toHaveBeenCalledWith({ phase: 'DONE', pendingSync: false, errorMessage: null }),
+    );
+    // ... and the report is flagged awaiting sync, with the combined toast.
+    await waitFor(() => expect(mockDeclareReportSyncMutateAsync).toHaveBeenCalledWith('apt-1'));
+    await waitFor(() =>
+      expect(mockShowSuccess).toHaveBeenCalledWith(
+        "Checked out at 09:41. We'll remind you to sync the report.",
+      ),
+    );
+  });
+
+  it('declineSync offline (queued finish) skips the declare and only promises a later sync', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: true });
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+    });
+
+    await act(async () => {
+      result.current.declineSync();
+    });
+
+    await waitFor(() =>
+      expect(mockUpdateState).toHaveBeenCalledWith({ phase: 'DONE', pendingSync: true, errorMessage: null }),
+    );
+    // Declare is online-only and requires a DONE-on-server job; a queued finish skips it.
+    expect(mockDeclareReportSyncMutateAsync).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockShowInfo).toHaveBeenCalledWith("You're offline. Check-out saved and will sync automatically."),
+    );
+  });
+
+  it('declineSync past the window chains into PAST_TIME, then declares on confirm', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: false });
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: true });
+    });
+    expect(result.current.confirmStep).toBe('SYNC');
+
+    act(() => {
+      result.current.declineSync();
+    });
+    // Still gated by the past-time confirmation; nothing finished yet.
+    expect(result.current.confirmStep).toBe('PAST_TIME');
+    expect(mockFinishMutateAsync).not.toHaveBeenCalled();
+
+    await act(async () => {
+      result.current.confirmPastTime();
+    });
+
+    expect(mockFinishMutateAsync).toHaveBeenCalledWith({ appointmentId: 'apt-1', location });
+    await waitFor(() => expect(mockDeclareReportSyncMutateAsync).toHaveBeenCalledWith('apt-1'));
+  });
+
+  it('declineSync keeps the job DONE when the declare fails (set from the detail later)', async () => {
+    mockState = baseState('IN_PROGRESS');
+    mockFinishMutateAsync.mockResolvedValue({ queued: false });
+    mockDeclareReportSyncMutateAsync.mockRejectedValue(new ApiError(500, 'nope', 'INTERNAL'));
+
+    const { result } = renderHook(() => useExecutionActions('apt-1'));
+
+    act(() => {
+      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+    });
+
+    await act(async () => {
+      result.current.declineSync();
+    });
+
+    // The finish stands — the job reaches DONE regardless of the declare failing.
+    await waitFor(() =>
+      expect(mockUpdateState).toHaveBeenCalledWith({ phase: 'DONE', pendingSync: false, errorMessage: null }),
+    );
+    // No ERROR phase; a graceful info toast tells the inspector to flag it from the detail.
+    expect(mockUpdateState).not.toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'ERROR' }),
+    );
+    await waitFor(() =>
+      expect(mockShowInfo).toHaveBeenCalledWith(
+        "Checked out at 09:41. Couldn't flag it as awaiting sync — you can do that from the job detail.",
       ),
     );
   });

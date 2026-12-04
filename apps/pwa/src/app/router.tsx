@@ -64,6 +64,11 @@ const MarketplacePage = lazyRetry(() =>
     default: module.MarketplacePage,
   })),
 );
+const ReportSyncPendingPage = lazyRetry(() =>
+  import('@/features/report-sync/pages/ReportSyncPendingPage').then((module) => ({
+    default: module.ReportSyncPendingPage,
+  })),
+);
 const ProfileLayout = lazyRetry(() =>
   import('@/features/profile/pages/ProfileLayout').then((module) => ({
     default: module.ProfileLayout,
@@ -192,6 +197,7 @@ export const routes: Parameters<typeof createBrowserRouter>[0] = [
                   ],
                 },
                 { path: 'marketplace', element: lazyElement(MarketplacePage), handle: { wide: true } },
+                { path: 'report-sync', element: lazyElement(ReportSyncPendingPage) },
                 { path: 'earnings', element: lazyElement(EarningsPage), handle: { wide: true } },
                 { path: 'earnings/request-invoice', element: lazyElement(RequestInvoicePage) },
                 {
