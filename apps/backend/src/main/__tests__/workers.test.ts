@@ -76,6 +76,7 @@ async function callRegisterWorkers(logger: ReturnType<typeof makeLogger>) {
     makeWorkerMock() as any,   // rejectUnconfirmedWorker
     makeWorkerMock() as any,   // cancelEmptyGroupsWorker
     makeWorkerMock() as any,   // expireStaleOffersWorker
+    makeWorkerMock() as any,   // alertStuckReportSyncWorker
     makeWorkerMock() as any,   // deliverInspectorNoticeUseCase
     makeWorkerMock() as any,   // sweepUndeliveredInspectorNoticesUseCase
     makeWorkerMock() as any,   // autoArchiveInspectorNoticesUseCase
@@ -121,6 +122,7 @@ describe('registerWorkers — cron schedules anchored to Australia/Sydney', () =
     ['appointment.reject-unconfirmed', '0 * * * *'],
     ['service-group.cancel-empty', '20 0 * * *'],
     ['service-group.expire-offers', '35 0 * * *'],
+    ['report-sync.alert-stuck', '*/20 * * * *'],
     ['inspector-notice.delivery-sweep', '*/5 * * * *'],
     ['inspector-notice.auto-archive', '45 3 * * *'],
     // day-plan.publish carries extra send options (singletonKey, expireInMinutes), so it

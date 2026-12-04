@@ -221,6 +221,22 @@ export const DEFAULT_INSPECTOR_DOCUMENT_RETENTION: InspectorDocumentRetentionSet
   approvedRetentionYears: null,
 };
 
+/**
+ * External report "awaiting sync" QA alert (#8 Onda D). When an inspector finishes
+ * a job whose external Inspection App report is not yet synced, Properfy records an
+ * orthogonal "awaiting sync" marker on the execution. A periodic sweep alerts the
+ * operations team once per job that stays awaiting sync longer than
+ * `alertThresholdHours`. `alertEnabled` governs ONLY the alert — the per-job marker
+ * and the ops list keep working when it is off. Born ON (2h) per the ratified D4.
+ * This never cancels/rejects an appointment (the overdue auto-cancel stays removed).
+ */
+export const reportSyncSettingSchema = z.object({
+  alertEnabled: z.boolean(),
+  alertThresholdHours: z.number().int().min(1).max(72),
+});
+export type ReportSyncSetting = z.infer<typeof reportSyncSettingSchema>;
+export const DEFAULT_REPORT_SYNC: ReportSyncSetting = { alertEnabled: true, alertThresholdHours: 2 };
+
 export const PLATFORM_SETTINGS_REGISTRY = {
   fieldEvents: {
     schema: fieldEventsSettingSchema,
@@ -279,6 +295,11 @@ export const PLATFORM_SETTINGS_REGISTRY = {
     schema: inspectorDocumentRetentionSettingSchema,
     defaults: DEFAULT_INSPECTOR_DOCUMENT_RETENTION,
     section: 'Inspector documents',
+  },
+  reportSync: {
+    schema: reportSyncSettingSchema,
+    defaults: DEFAULT_REPORT_SYNC,
+    section: 'Report sync',
   },
 } as const satisfies Record<string, { schema: z.ZodTypeAny; defaults: unknown; section: string }>;
 

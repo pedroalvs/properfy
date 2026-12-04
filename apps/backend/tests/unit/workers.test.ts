@@ -113,6 +113,7 @@ describe('registerWorkers', () => {
       mockRejectUnconfirmedWorker,
       mockCancelEmptyGroupsWorker,
       mockExpireStaleOffersWorker,
+      { execute: vi.fn().mockResolvedValue({ enabled: true, checkedCount: 0, alertedCount: 0, failedCount: 0 }) } as any, // alertStuckReportSyncWorker
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // deliverInspectorNoticeUseCase
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // sweepUndeliveredInspectorNoticesUseCase
       { execute: vi.fn().mockResolvedValue(undefined) } as any, // autoArchiveInspectorNoticesUseCase
@@ -138,7 +139,8 @@ describe('registerWorkers', () => {
   it('registers all workers and schedules', async () => {
     await callRegister();
 
-    expect(mockWork).toHaveBeenCalledTimes(34);
+    expect(mockWork).toHaveBeenCalledTimes(35);
+    expect(mockWork).toHaveBeenCalledWith('report-sync.alert-stuck', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('inspector-document.expiry-reminder', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('inspector-program.daily', expect.any(Function));
     expect(mockWork).toHaveBeenCalledWith('day-plan.publish', { teamSize: 1, teamConcurrency: 1 }, expect.any(Function));
@@ -171,7 +173,7 @@ describe('registerWorkers', () => {
     expect(mockWork).toHaveBeenCalledWith('reliability.ensure-today', expect.any(Function));
     // All recurring jobs are anchored to the platform timezone (Sydney).
     const sydneyTz = { tz: 'Australia/Sydney' };
-    expect(mockSchedule).toHaveBeenCalledTimes(27);
+    expect(mockSchedule).toHaveBeenCalledTimes(28);
     expect(mockSchedule).toHaveBeenCalledWith('inspector-program.daily', '45 4 * * *', {}, sydneyTz);
     expect(mockSchedule).toHaveBeenCalledWith('day-plan.publish', '30 * * * *', {}, expect.objectContaining(sydneyTz));
     expect(mockSchedule).toHaveBeenCalledWith('tenant-eta.morning', '0 * * * *', {}, sydneyTz);

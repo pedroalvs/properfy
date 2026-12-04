@@ -1425,6 +1425,16 @@ model InspectionExecution {
   // A non-null value means the check-in was abandoned: every execution reader
   // treats the row as "not started", and a later start restarts the same row.
   abandoned_at                       DateTime?
+  // External report "awaiting sync" marker (#8, expand-only; no tenant_id — it rides
+  // the execution, scoped via the appointment). "Currently awaiting sync" =
+  // report_sync_pending_at IS NOT NULL AND report_sync_cleared_at IS NULL. `*_by` is
+  // the acting user (null for a SYSTEM auto-clear). `report_sync_alerted_at` is set by
+  // the QA sweep so a stuck report alerts the ops team at most once per episode.
+  report_sync_pending_at             DateTime?
+  report_sync_pending_by             String?
+  report_sync_cleared_at             DateTime?
+  report_sync_cleared_by             String?
+  report_sync_alerted_at             DateTime?
   created_at                         DateTime  @default(now())
   updated_at                         DateTime  @updatedAt
 
@@ -1436,6 +1446,8 @@ model InspectionExecution {
   @@index([finished_at])
   @@index([out_of_radius, started_at])
   @@index([out_of_window, started_at])
+  // Awaiting-sync ops list + QA sweep lookup (#8); the awaiting set is tiny.
+  @@index([report_sync_pending_at])
   @@map("inspection_executions")
 }
 

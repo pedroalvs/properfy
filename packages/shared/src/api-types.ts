@@ -5890,6 +5890,9 @@ export interface paths {
                                     inspectorName: string | null;
                                     occurredAt: string;
                                 } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
+                                } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
                                 /** Format: uuid */
@@ -6111,6 +6114,9 @@ export interface paths {
                                     inspectorId?: string | null;
                                     inspectorName: string | null;
                                     occurredAt: string;
+                                } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
                                 } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
@@ -6367,6 +6373,9 @@ export interface paths {
                                     inspectorName: string | null;
                                     occurredAt: string;
                                 } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
+                                } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
                                 /** Format: uuid */
@@ -6588,6 +6597,9 @@ export interface paths {
                                     inspectorId?: string | null;
                                     inspectorName: string | null;
                                     occurredAt: string;
+                                } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
                                 } | null;
                                 /** Format: uuid */
                                 createdByUserId: string;
@@ -10464,6 +10476,8 @@ export interface paths {
                                     flowType: "ROUTINE" | "INGOING" | "OUTGOING";
                                     isOverdue?: boolean;
                                 }[];
+                                /** @default 0 */
+                                reportSyncPendingCount: number;
                             };
                         };
                     };
@@ -10693,6 +10707,9 @@ export interface paths {
                                     reason: string;
                                     note: string | null;
                                     occurredAt: string;
+                                } | null;
+                                reportSyncPending?: {
+                                    declaredAt: string;
                                 } | null;
                                 /** @default [] */
                                 apps: {
@@ -11021,6 +11038,126 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector/report-sync-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                items: {
+                                    /** Format: uuid */
+                                    appointmentId: string;
+                                    appointmentCode: string;
+                                    propertyAddress: string | null;
+                                    suburb: string | null;
+                                    declaredAt: string;
+                                }[];
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/inspector/appointments/{appointmentId}/report-sync-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appointmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                reportSyncPending: {
+                                    declaredAt: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appointmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                reportSyncPending: {
+                                    declaredAt: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -12533,6 +12670,110 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/report-sync-pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    page?: number;
+                    pageSize?: number;
+                    sortBy?: string;
+                    sortOrder?: "asc" | "desc";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                appointmentCode: string;
+                                agencyName: string;
+                                /** Format: uuid */
+                                inspectorId: string | null;
+                                inspectorName: string | null;
+                                propertyAddress: string | null;
+                                declaredAt: string;
+                                elapsedMinutes: number;
+                            }[];
+                            pagination: {
+                                page: number;
+                                pageSize: number;
+                                total: number;
+                                totalPages: number;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/report-sync-pending/{appointmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    appointmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data: {
+                                /** Format: uuid */
+                                appointmentId: string;
+                                reportSyncPending: {
+                                    declaredAt: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;

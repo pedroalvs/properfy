@@ -161,6 +161,11 @@ export interface AppointmentDetailOutput {
    * inspector's report.
    */
   lastFieldIssue?: InspectorLastFieldIssue | null;
+  /**
+   * External report "awaiting sync" marker (#8). Set only on a DONE job the inspector
+   * flagged as not-yet-synced; null otherwise. Drives the detail "Mark as synced" control.
+   */
+  reportSyncPending?: { declaredAt: string } | null;
   jobDetails: JobDetails | null;
   /** App credentials linked to this appointment (live reference). */
   apps: AppointmentApp[];
@@ -362,6 +367,12 @@ export class GetAppointmentDetailUseCase {
         ? { radiusMeters: geofenceSettings.geofenceRadiusMeters, mode: geofenceSettings.geofenceMode }
         : undefined,
       lastFieldIssue,
+      // #8: the awaiting-sync marker rides the (finished) execution. `execution` is
+      // null for an abandoned check-in, which never carries a marker, so this is safe.
+      reportSyncPending:
+        execution?.isReportSyncPending() && execution.reportSyncPendingAt
+          ? { declaredAt: execution.reportSyncPendingAt.toISOString() }
+          : null,
       jobDetails,
       apps,
     };

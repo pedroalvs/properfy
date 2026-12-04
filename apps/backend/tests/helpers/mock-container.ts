@@ -251,6 +251,9 @@ export function createMockContainer(
       startInspectionUseCase: { execute: vi.fn() },
       finishInspectionUseCase: { execute: vi.fn() },
       reopenExecutionUseCase: { execute: vi.fn() },
+      declareReportSyncPendingUseCase: { execute: vi.fn() },
+      clearReportSyncPendingUseCase: { execute: vi.fn() },
+      listInspectorReportSyncPendingUseCase: { execute: vi.fn() },
       getMarketplaceOffersUseCase: { execute: vi.fn() },
       jwtService: { ...defaultJwt },
       tenantRepo: { ...defaultTenantRepo },
@@ -330,6 +333,12 @@ export function createMockContainer(
       jwtService: { ...defaultJwt },
       tenantRepo: { ...defaultTenantRepo },
     } as AppContainer['executionDensity'],
+    reportSync: {
+      listReportSyncPendingUseCase: { execute: vi.fn() },
+      clearReportSyncPendingUseCase: { execute: vi.fn() },
+      jwtService: { ...defaultJwt },
+      tenantRepo: { ...defaultTenantRepo },
+    } as AppContainer['reportSync'],
     propertyFile: {
       presignPropertyFileUploadUseCase: { execute: vi.fn() },
       confirmPropertyFileUploadUseCase: { execute: vi.fn() },

@@ -43,3 +43,4 @@ export * from './live-day';
 export * from './property-files';
 export * from './inspector-document';
 export * from './inspector-program';
+export * from './report-sync';

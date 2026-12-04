@@ -20,6 +20,8 @@ import {
   listMarketplaceOffersQuerySchema,
   marketplaceOfferResponseSchema,
   paginatedResponseSchema,
+  reportSyncMarkerResponseSchema,
+  inspectorReportSyncPendingResponseSchema,
 } from '@properfy/shared';
 import { createAuthMiddleware } from '../../../shared/interfaces/auth-middleware';
 import { ValidationError } from '../../../shared/domain/errors';
@@ -32,6 +34,9 @@ import type { FinishInspectionUseCase } from '../application/use-cases/finish-in
 import type { ReopenExecutionUseCase } from '../application/use-cases/reopen-execution.use-case';
 import type { ReportCantDoUseCase } from '../application/use-cases/report-cant-do.use-case';
 import type { ReportLateNoticeUseCase } from '../application/use-cases/report-late-notice.use-case';
+import type { DeclareReportSyncPendingUseCase } from '../application/use-cases/declare-report-sync-pending.use-case';
+import type { ClearReportSyncPendingUseCase } from '../application/use-cases/clear-report-sync-pending.use-case';
+import type { ListInspectorReportSyncPendingUseCase } from '../application/use-cases/list-inspector-report-sync-pending.use-case';
 import type { GetMarketplaceOffersUseCase } from '../../service-group/application/use-cases/get-marketplace-offers.use-case';
 import type { GetAvailablePeriodsUseCase } from '../../billing/application/use-cases/get-available-periods.use-case';
 import type { GetInspectorEarningsSummaryUseCase } from '../../billing/application/use-cases/get-inspector-earnings-summary.use-case';
@@ -57,6 +62,9 @@ export interface InspectorExecutionRouteContainer {
   reopenExecutionUseCase: ReopenExecutionUseCase;
   reportCantDoUseCase: ReportCantDoUseCase;
   reportLateNoticeUseCase: ReportLateNoticeUseCase;
+  declareReportSyncPendingUseCase: DeclareReportSyncPendingUseCase;
+  clearReportSyncPendingUseCase: ClearReportSyncPendingUseCase;
+  listInspectorReportSyncPendingUseCase: ListInspectorReportSyncPendingUseCase;
   getMarketplaceOffersUseCase: GetMarketplaceOffersUseCase;
   getAvailablePeriodsUseCase: GetAvailablePeriodsUseCase;
   getInspectorEarningsSummaryUseCase: GetInspectorEarningsSummaryUseCase;
@@ -254,6 +262,70 @@ export async function registerInspectorExecutionRoutes(
         actor: request.authContext!,
       });
       return reply.status(201).send(success(result));
+    },
+  );
+
+  // GET /v1/inspector/report-sync-pending — the inspector's own awaiting-sync jobs (#8).
+  // Own-scope (actor.inspectorId). The Today "N reports awaiting sync" line links here.
+  app.get(
+    '/v1/inspector/report-sync-pending',
+    {
+      preHandler: authenticate,
+      schema: { response: { 200: successResponseSchema(inspectorReportSyncPendingResponseSchema) } },
+    },
+    async (request, reply) => {
+      const result = await container.listInspectorReportSyncPendingUseCase.execute({
+        actor: request.authContext!,
+      });
+      return reply.status(200).send(success(result));
+    },
+  );
+
+  // POST /v1/inspector/appointments/:appointmentId/report-sync-pending — declare the
+  // external report "not synced yet" (#8). Online-only, idempotent. Keeps the job DONE.
+  app.post(
+    '/v1/inspector/appointments/:appointmentId/report-sync-pending',
+    {
+      preHandler: authenticate,
+      schema: {
+        params: z.object({ appointmentId: z.string().uuid() }),
+        response: { 200: successResponseSchema(reportSyncMarkerResponseSchema) },
+      },
+    },
+    async (request, reply) => {
+      const params = appointmentIdParam.safeParse(request.params);
+      if (!params.success) {
+        throw new ValidationError('Invalid appointment ID', params.error.errors);
+      }
+      const result = await container.declareReportSyncPendingUseCase.execute({
+        appointmentId: params.data.appointmentId,
+        actor: request.authContext!,
+      });
+      return reply.status(200).send(success(result));
+    },
+  );
+
+  // DELETE /v1/inspector/appointments/:appointmentId/report-sync-pending — "Mark as
+  // synced" (#8). Own-scope, online-only, idempotent.
+  app.delete(
+    '/v1/inspector/appointments/:appointmentId/report-sync-pending',
+    {
+      preHandler: authenticate,
+      schema: {
+        params: z.object({ appointmentId: z.string().uuid() }),
+        response: { 200: successResponseSchema(reportSyncMarkerResponseSchema) },
+      },
+    },
+    async (request, reply) => {
+      const params = appointmentIdParam.safeParse(request.params);
+      if (!params.success) {
+        throw new ValidationError('Invalid appointment ID', params.error.errors);
+      }
+      const result = await container.clearReportSyncPendingUseCase.execute({
+        appointmentId: params.data.appointmentId,
+        actor: request.authContext!,
+      });
+      return reply.status(200).send(success(result));
     },
   );
 

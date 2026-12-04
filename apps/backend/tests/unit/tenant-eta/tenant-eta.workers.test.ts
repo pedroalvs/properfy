@@ -38,6 +38,7 @@ async function register(opts: { enabled: boolean; sendMorning: any; evaluate: an
     stub(), stub(), stub(), { execute: vi.fn().mockReturnValue({ daysRemaining: 90, level: 'OK' }) } as any,
     stub(), stub(), stub(), stub(), stub(), stub(), stub(), stub(), stub(), stub(), stub(),
     stub(), // expireStaleOffersWorker (C8)
+    stub(), // alertStuckReportSyncWorker (#8)
     stub(), stub(), stub(), stub(),
     stub(), // publishDayPlansUseCase
     opts.sendMorning, opts.evaluate, opts.sweep,

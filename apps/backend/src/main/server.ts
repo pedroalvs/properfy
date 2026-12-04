@@ -124,6 +124,7 @@ async function start() {
       container.rejectUnconfirmedWorker,
       container.cancelEmptyGroupsWorker,
       container.expireStaleOffersWorker,
+      container.alertStuckReportSyncWorker,
       container.inspectorNotice.deliverInspectorNoticeUseCase,
       container.inspectorNotice.sweepUndeliveredInspectorNoticesUseCase,
       container.inspectorNotice.autoArchiveInspectorNoticesUseCase,

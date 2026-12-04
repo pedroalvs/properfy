@@ -2,6 +2,7 @@ import { ServiceTypeFlowType, type AuthContext } from '@properfy/shared';
 import type { AppointmentListItem, IAppointmentRepository } from '../../../appointment/domain/appointment.repository';
 import type { IInspectionExecutionRepository } from '../../domain/inspection-execution.repository';
 import type { InspectionExecutionEntity } from '../../domain/inspection-execution.entity';
+import type { IReportSyncReader } from '../../domain/report-sync.reader';
 import { ForbiddenError } from '../../../../shared/domain/errors';
 import { civilDateInTimezone, PLATFORM_TIMEZONE } from '../../../../shared/domain/timezone-date';
 import type { AuthorizationService } from '../../../../shared/domain/authorization.service';
@@ -82,6 +83,8 @@ export interface GetInspectorScheduleMonthOutput {
   days: ScheduleMonthDay[];
   appointments: ScheduleMonthAppointmentItem[];
   overdueAppointments: ScheduleMonthAppointmentItem[];
+  /** Count of the inspector's own jobs currently awaiting external-report sync (#8). */
+  reportSyncPendingCount: number;
 }
 
 export class GetInspectorScheduleUseCase {
@@ -89,6 +92,8 @@ export class GetInspectorScheduleUseCase {
     private readonly appointmentRepo: IAppointmentRepository,
     private readonly executionRepo: IInspectionExecutionRepository,
     private readonly authorizationService: AuthorizationService,
+    /** #8: counts the inspector's own awaiting-sync jobs for the Today line. */
+    private readonly reportSyncReader?: IReportSyncReader,
   ) {}
 
   async execute(input: GetInspectorScheduleInput): Promise<GetInspectorScheduleOutput | GetInspectorScheduleRangeOutput> {
@@ -232,7 +237,7 @@ export class GetInspectorScheduleUseCase {
     const overdueTo = new Date(todayCivilUtc);
     overdueTo.setUTCDate(overdueTo.getUTCDate() - 1);
     const overdueToStr = overdueTo.toISOString().split('T')[0]!;
-    const [visibleAppointments, overdueAppointments] = await Promise.all([
+    const [visibleAppointments, overdueAppointments, reportSyncPendingCount] = await Promise.all([
       this.appointmentRepo.findVisibleForInspector({
         inspectorId: actor.inspectorId,
         fromDate: todayStr,
@@ -248,6 +253,11 @@ export class GetInspectorScheduleUseCase {
         },
         { page: 1, pageSize: 1000, sortBy: 'scheduled_date', sortOrder: 'asc' },
       ),
+      // #8: the awaiting-sync count is independent of the month window (awaiting jobs
+      // are DONE, possibly outside it), so it is its own cheap count query.
+      this.reportSyncReader
+        ? this.reportSyncReader.countAwaitingSyncForInspector(actor.inspectorId)
+        : Promise.resolve(0),
     ]);
 
     const appointmentIds = [
@@ -276,6 +286,7 @@ export class GetInspectorScheduleUseCase {
       days,
       appointments,
       overdueAppointments: overdueItems,
+      reportSyncPendingCount,
     };
   }
 

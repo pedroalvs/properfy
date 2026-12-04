@@ -349,6 +349,17 @@ const OFFERS_EXPIRED_ALERT_HTML = renderSystemEmailHtml({
     'or via a service group) when ready.</p>',
 });
 
+const REPORT_SYNC_STUCK_ALERT_HTML = renderSystemEmailHtml({
+  heading: 'A report is still awaiting sync',
+  contentHtml:
+    '<p>Appointment <strong>{{appointmentCode}}</strong> ({{agencyName}}) was completed by ' +
+    '<strong>{{inspectorName}}</strong>, but the external inspection-app report has been ' +
+    'awaiting sync for more than <strong>{{hoursAwaitingSync}} hours</strong>.</p>' +
+    `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> the job is still DONE — ` +
+    'follow up with the inspector to confirm the report synced, or clear the flag from the ' +
+    '"Awaiting sync" list once confirmed.</p>',
+});
+
 const GROUP_JOB_DETAILS_HTML =
   '<p>Group <strong>{{groupCode}}</strong> — {{jobCount}} job(s)<br>' +
   'Date: <strong>{{scheduledDate}}</strong><br>' +
@@ -561,6 +572,18 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
     subject: '{{expiredOfferCount}} expired marketplace offer(s) hidden on {{sweepDate}}',
     body: 'The daily cleanup hid {{expiredOfferCount}} marketplace offer(s) whose scheduled date or time window had already passed on {{sweepDate}} without an inspector accepting. The appointments were NOT cancelled — they are still awaiting an inspector. Review and re-offer the work when ready.',
     bodyHtml: OFFERS_EXPIRED_ALERT_HTML,
+    notificationClass: 'TRANSACTIONAL',
+  },
+  {
+    // Per-job QA alert when a DONE job's external report stays unsynced past the
+    // threshold (#8). TRANSACTIONAL so it is always sent and cap-exempt; recipient is
+    // the ops team. Never carries the inspector's raw coordinates (§7.9). Payload keys:
+    // REPORT_SYNC_STUCK_ALERT_PAYLOAD_KEYS.
+    code: 'REPORT_SYNC_STUCK_ALERT',
+    channel: 'EMAIL',
+    subject: 'Report for {{appointmentCode}} awaiting sync for {{hoursAwaitingSync}}h',
+    body: 'Appointment {{appointmentCode}} ({{agencyName}}) was completed by {{inspectorName}}, but the external inspection-app report has been awaiting sync for more than {{hoursAwaitingSync}} hours. The job is still DONE — follow up with the inspector, or clear the flag from the "Awaiting sync" list once confirmed.',
+    bodyHtml: REPORT_SYNC_STUCK_ALERT_HTML,
     notificationClass: 'TRANSACTIONAL',
   },
   {

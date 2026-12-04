@@ -47,4 +47,40 @@ export interface IInspectionExecutionRepository {
     tx?: Prisma.TransactionClient,
   ): Promise<void>;
   findStuckExecutions(olderThanHours: number): Promise<InspectionExecutionEntity[]>;
+
+  /**
+   * Declare the external report "awaiting sync" (#8) on an appointment's execution.
+   * Idempotent: a no-op (returns false) when already awaiting sync. Re-declaring after
+   * a prior clear re-opens a fresh episode — it resets cleared_at/_by and alerted_at.
+   * Returns true when it set (or re-set) the marker.
+   */
+  declareReportSyncPending(
+    appointmentId: string,
+    declaredAt: Date,
+    declaredByUserId: string | null,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean>;
+
+  /**
+   * Clear the "awaiting sync" marker ("Mark as synced" / ops resolve / auto-clear on
+   * reopen-reassign). Idempotent: a no-op (returns false) when not currently awaiting.
+   * `clearedByUserId` is null for a SYSTEM auto-clear. Returns true when it cleared.
+   */
+  clearReportSyncPending(
+    appointmentId: string,
+    clearedAt: Date,
+    clearedByUserId: string | null,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean>;
+
+  /**
+   * Mark the QA alert as sent for a currently-awaiting execution so it never re-alerts
+   * this episode. Optimistic on `report_sync_alerted_at IS NULL` + still awaiting;
+   * returns true when it claimed the alert (so the caller should send exactly one).
+   */
+  markReportSyncAlerted(
+    executionId: string,
+    alertedAt: Date,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean>;
 }

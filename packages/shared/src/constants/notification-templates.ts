@@ -79,6 +79,7 @@ export const PLATFORM_ONLY_TEMPLATE_CODES = [
   'TENANT_NOTICE_FORWARDED_AGENCY',
   'INSPECTOR_NOTICE_SMS',
   'OFFERS_EXPIRED_ALERT',
+  'REPORT_SYNC_STUCK_ALERT',
 ] as const;
 
 export type PlatformOnlyTemplateCode = (typeof PLATFORM_ONLY_TEMPLATE_CODES)[number];
@@ -136,6 +137,7 @@ export const SYSTEM_TEMPLATE_CODES = [
   'INSPECTION_STUCK_ALERT',
   'INSPECTOR_UNABLE_ALERT',
   'OFFERS_EXPIRED_ALERT',
+  'REPORT_SYNC_STUCK_ALERT',
 ] as const satisfies readonly (
   | MandatoryTemplateCode
   | PlatformOnlyTemplateCode
@@ -197,6 +199,7 @@ export const PLATFORM_TEMPLATE_CODE_LABELS: Record<PlatformOnlyTemplateCode, str
   TENANT_NOTICE_FORWARDED_AGENCY: 'Tenant Notice Forwarded to Agency',
   INSPECTOR_NOTICE_SMS: 'Inspector Notice (SMS)',
   OFFERS_EXPIRED_ALERT: 'Expired Offers Cleanup Alert',
+  REPORT_SYNC_STUCK_ALERT: 'Report Awaiting Sync Alert',
 };
 
 /**
@@ -317,6 +320,9 @@ export const TEMPLATE_TARGETS: Record<
   // Daily stale-offer cleanup digest to the operational team (C8 #22/#25),
   // dispatched by notify-offers-expired.service.ts.
   OFFERS_EXPIRED_ALERT: 'PLATFORM_OPS',
+  // Per-job QA alert when a DONE job's external report stays unsynced past the
+  // threshold (#8), dispatched by notify-report-sync-stuck.service.ts.
+  REPORT_SYNC_STUCK_ALERT: 'PLATFORM_OPS',
   INSPECTOR_GROUP_ASSIGNED: 'INSPECTOR',
   INSPECTOR_GROUP_UNASSIGNED: 'INSPECTOR',
   INSPECTOR_GROUP_RESCHEDULED: 'INSPECTOR',
@@ -374,6 +380,7 @@ export const PROTECTED_TEMPLATE_CLASSIFICATIONS: Record<string, NotificationClas
   INSPECTION_STUCK_ALERT: 'TRANSACTIONAL',
   INSPECTOR_UNABLE_ALERT: 'TRANSACTIONAL',
   OFFERS_EXPIRED_ALERT: 'TRANSACTIONAL',
+  REPORT_SYNC_STUCK_ALERT: 'TRANSACTIONAL',
   INSPECTOR_GROUP_ASSIGNED: 'TRANSACTIONAL',
   INSPECTOR_GROUP_UNASSIGNED: 'TRANSACTIONAL',
   INSPECTOR_GROUP_RESCHEDULED: 'TRANSACTIONAL',
@@ -611,6 +618,14 @@ export const TEMPLATE_VARIABLES: Record<EditableTemplateCode, TemplateVariableSp
     required: [],
     optional: ['expiredOfferCount', 'sweepDate', 'properfyLogoUrl'],
   },
+  // Per-job "report awaiting sync" QA alert (#8). Payload is hand-built in
+  // notify-report-sync-stuck.service.ts (REPORT_SYNC_STUCK_ALERT_PAYLOAD_KEYS);
+  // `hoursAwaitingSync` is how long the report has been unsynced. Never carries the
+  // inspector's raw coordinates (§7.9). `properfyLogoUrl` comes from the system layout.
+  REPORT_SYNC_STUCK_ALERT: {
+    required: [],
+    optional: ['appointmentCode', 'inspectorName', 'agencyName', 'hoursAwaitingSync', 'properfyLogoUrl'],
+  },
   INSPECTOR_GROUP_ASSIGNED: {
     required: [],
     optional: ['inspectorName', 'groupCode', 'scheduledDate', 'timeWindow', 'jobCount', 'properfyLogoUrl'],
@@ -714,6 +729,8 @@ export const ALLOWED_VARIABLES = [
   // Stale-offer cleanup digest (OFFERS_EXPIRED_ALERT, C8 #22/#25).
   'expiredOfferCount',
   'sweepDate',
+  // Report "awaiting sync" QA alert (REPORT_SYNC_STUCK_ALERT, #8).
+  'hoursAwaitingSync',
 ] as const;
 
 export type AllowedVariable = (typeof ALLOWED_VARIABLES)[number];
@@ -785,4 +802,6 @@ export const SAMPLE_DATA: Record<AllowedVariable, string> = {
   // date it ran on (formatted the same way scheduledDate is, so the preview matches the send).
   expiredOfferCount: '3',
   sweepDate: formatCivilDate('2026-04-15'),
+  // REPORT_SYNC_STUCK_ALERT: hours the external report has been awaiting sync.
+  hoursAwaitingSync: '3',
 };
