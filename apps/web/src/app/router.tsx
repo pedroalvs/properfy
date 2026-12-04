@@ -44,6 +44,7 @@ const InspectorNoticeListPage = Loadable(lazyRetry(() => import('@/features/insp
 const InspectorNoticeDetailPage = Loadable(lazyRetry(() => import('@/features/inspector-notices/pages/InspectorNoticeDetailPage').then(m => ({ default: m.InspectorNoticeDetailPage }))));
 const InspectorDocumentReviewListPage = Loadable(lazyRetry(() => import('@/features/inspector-documents/pages/InspectorDocumentReviewListPage').then(m => ({ default: m.InspectorDocumentReviewListPage }))));
 const InspectorDocumentDetailPage = Loadable(lazyRetry(() => import('@/features/inspector-documents/pages/InspectorDocumentDetailPage').then(m => ({ default: m.InspectorDocumentDetailPage }))));
+const ReportSyncPendingListPage = Loadable(lazyRetry(() => import('@/features/report-sync/pages/ReportSyncPendingListPage').then(m => ({ default: m.ReportSyncPendingListPage }))));
 const AppointmentListPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentListPage').then(m => ({ default: m.AppointmentListPage }))));
 const AppointmentDetailPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentDetailPage').then(m => ({ default: m.AppointmentDetailPage }))));
 const AppointmentBoardPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentBoardPage').then(m => ({ default: m.AppointmentBoardPage }))));
@@ -266,6 +267,18 @@ export const routes: RouteObject[] = [
             element: (
               <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
                 <InspectorDocumentDetailPage />
+              </AuthGuard>
+            ),
+          },
+          // External report "awaiting sync" ops surface (#8) — platform-wide QA
+          // worklist, AM/OP only (shared `report_sync.view`/`report_sync.resolve`).
+          // Rows link to the appointment detail; the inspector declares/clears the
+          // marker in the PWA. No detail route — the list + per-row resolve is it.
+          {
+            path: 'report-sync-pending',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <ReportSyncPendingListPage />
               </AuthGuard>
             ),
           },

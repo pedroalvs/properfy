@@ -69,6 +69,8 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: [
       { icon: 'mdi-calendar-check-outline', label: 'Appointments', to: '/appointments', roles: [UserRole.AM, UserRole.OP, UserRole.CL_ADMIN, UserRole.CL_USER] },
       { icon: 'mdi-folder-multiple-outline', label: 'Service Groups', to: '/service-groups', roles: [UserRole.AM, UserRole.OP] },
+      // External report "awaiting sync" ops worklist (#8), AM/OP only.
+      { icon: 'mdi-cloud-sync-outline', label: 'Awaiting sync', to: '/report-sync-pending', roles: [UserRole.AM, UserRole.OP] },
     ],
   },
   { icon: 'mdi-home-city-outline', label: 'Properties', to: '/properties' },
