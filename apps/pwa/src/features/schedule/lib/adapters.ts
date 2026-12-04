@@ -83,6 +83,7 @@ export function mapInspectorAppointmentDetail(
     geofence: detail.geofence,
     lastFieldIssue: detail.lastFieldIssue ?? null,
     publishedServiceStartAt: detail.publishedServiceStartAt ?? null,
+    reportSyncPending: detail.reportSyncPending ?? null,
   };
 }
 

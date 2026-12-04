@@ -14,7 +14,8 @@ describe('SyncConfirmModal', () => {
   it('renders the sync question and guidance', () => {
     render(<SyncConfirmModal onConfirm={onConfirm} onCancel={onCancel} />);
     expect(screen.getByText('Is this inspection synced to the Inspection App?')).toBeInTheDocument();
-    expect(screen.getByText(/sync it in the Inspection App/i)).toBeInTheDocument();
+    // "No" no longer blocks: the copy promises completion + a later reminder (#8).
+    expect(screen.getByText(/remind you to sync it later/i)).toBeInTheDocument();
   });
 
   it('calls onConfirm when Yes is clicked', async () => {

@@ -79,6 +79,8 @@ export function makeScheduleMonth(today: string, appointments: ScheduleItem[] = 
     days,
     appointments,
     overdueAppointments: [],
+    // #8 Onda D — count of the inspector's own jobs awaiting external report sync.
+    reportSyncPendingCount: 0,
   };
 }
 
