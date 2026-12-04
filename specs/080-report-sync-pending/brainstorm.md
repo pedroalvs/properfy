@@ -1,7 +1,13 @@
 # #8 "awaiting sync" — brainstorm & open decisions (ratify before `/speckit.plan`)
 
 Companion to `spec.md`. Six decisions need Pedro's ratification. Each has options + a **recommendation**;
-the spec is written against the recommended column. Reply e.g. `D1: B, D2: rec, D3: ...`.
+the spec is written against the recommended column.
+
+> **✅ RATIFIED 2026-12-04 — Pedro: "vai com as recomendações".** All six go with the recommended option
+> (D1 `reportSyncPending`/"Awaiting sync" · D2 nullable column on `inspection_executions` · D3 check-out
+> "No" + set/clear from detail · D4 `PlatformSetting reportSync {alertEnabled:true, thresholdHours:2}` +
+> existing OP-alert infra, alert-once · D5 Today "N reports awaiting sync" line · D6 inspector **and** AM/OP
+> clear + auto-clear on reopen/reassign). No photos. Ready for `/speckit.plan`.
 
 > Framing the spec already fixed: the job still reaches `DONE` at check-out (no state-machine change); the
 > flag is self-declared (the external app never notifies Properfy); the write is online-only; ops surfaces

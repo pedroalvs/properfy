@@ -2,7 +2,7 @@
 
 **Feature Branch**: `080-report-sync-pending`
 **Created**: 2026-12-04
-**Status**: Draft (spec-only — pending Pedro's ratification of the open decisions in `brainstorm.md`)
+**Status**: Ratified 2026-12-04 — Pedro accepted all 6 recommendations (D1–D6 in `brainstorm.md`). Spec-only (no implementation in this PR); implementation ships as stacked PRs.
 **Input**: Onda D item #8 — "Was this synced?" tracked state. Approved by Pedro as the full tracked version.
 
 > **Read `brainstorm.md` first.** It holds 6 open sub-decisions (naming, data model, trigger, QA
