@@ -23,6 +23,12 @@
   moves every number); (2) the per-token limits on `GET /inspector/day-plans/:date`
   and `/dashboard/locked-time` are low for the small operator cohort — review them;
   (3) consider caching/optimising `live_day`. None blocks go-live for Médio volume.
+- **Follow-up run (same stack) added four profiles (§11):** the **write path** is fast
+  and clean (p95 117 ms, 0 errors, ~306 writes/s); **detail / deep-page / search** are
+  far cheaper than the list (p95 ≤18 ms); a **spike** (20→150) recovered instantly with
+  zero 5xx; and **login** is bcrypt-heavy (~280 ms p50) but capped at **30/min per IP** —
+  the one new thing to review, because an agency behind a single NAT IP could hit that
+  ceiling at start-of-day. The expensive read is the **list enrichment**, not detail.
 
 ## 2. Environment & dataset
 
@@ -162,11 +168,14 @@ processing + queueing, which is why adding CPU (not indexes) is the primary leve
 
 ## 9. Gaps / not covered
 
-- Day plans (`DayPlan`/`DayPlanStop`) were not seeded, so `insp_day_plan` exercised the
-  404 fast-path, not a full route render. Marketplace offer-accept and the TNT portal
-  journeys were not load-tested (offers need published groups; the portal needs
-  per-appointment tokens). Write paths (create/transition) were not load-run here —
-  the Postman collection covers them functionally (run separately).
+- **Covered in the follow-up run (§11):** write path (status-transition), login/auth,
+  detail endpoints, deep pagination, text search, and the spike/recovery profile.
+- **Still not covered:** day-plan full render (`DayPlan`/`DayPlanStop` not seeded, so
+  `insp_day_plan` was the 404 fast-path); marketplace offer-accept and the TNT portal
+  (offers need published groups, the portal needs per-appointment tokens); heavier
+  write transitions (DONE with financial entries/cross-check; create-appointment with
+  synchronous geocoding — stubbed here); async report/XLSX generation and file
+  upload/download; a dedicated pg-boss worker-throughput run.
 - `ENABLE_JOB_QUEUE=false` vs `true` was not A/B'd this pass (ran with workers on, as
   prod). Recommended in Phase B to quantify worker contention (§7.2).
 
@@ -177,3 +186,36 @@ against prod (writes in prod send real email/SMS and cost money), or — preferr
 **prod-sized ephemeral clone** (Fly syd + same-tier Postgres) for the write/capacity
 dimension. Drive load from a separate machine. Append the numbers here, then compare
 the app-CPU wall against the real Supabase DB tier.
+
+## 11. Additional access profiles & paths (follow-up run, same stack, 2026-12-06)
+
+| Profile / path | Load | Result |
+|---|---|---|
+| **Login burst** `POST /v1/auth/login` (bcrypt cost 10, seeded CL users) | 10 VUs, 60 s | **~30 logins/min per IP cap** (anti-brute-force): ~60 succeeded of 1.4 M attempts, the rest instant 429, **0 errors**. Successful-login latency **p50 280 ms / p95 690 ms** — bcrypt is the cost. |
+| **Write path** `POST …/status-transitions` DRAFT→CANCELLED (OP) | 20 VUs, 1 000 unique appts | **100 % success, 0 errors, ~306 writes/s**, **p50 58 ms / p95 117 ms** (target 800). Full machinery (txn + audit + domain event + enqueue). |
+| **Detail + deep page + search** (CL_ADMIN, own tenant) | 20 VUs, 130 s | **0 server errors.** `appt_detail` p95 **12 ms**, `prop_detail` **6 ms**, deep page (offset ~600) **11 ms**, `search=LT` **18 ms** — all far under target. |
+| **Spike / recovery** 20 → 150 VU surge → back to 20 | ~2 m 40 s | **0 × 5xx, 0 timeouts**, 5.97 % per-token 429; p95 2.9 s **during** the burst; **recovered instantly** — `/ready` 8.8 ms and `activeRequests` drained to 0 on both machines the moment load dropped. No stuck queue, no crash. |
+
+**What this adds to the verdict:**
+
+- **Writes are not a concern** at Médio scale — the transition path is efficient
+  (p95 117 ms) and sustains ~306/s, far above any realistic write rate (200–1 000
+  appts/day). Caveat: only a light transition was exercised; **heavier writes remain
+  untested** — DONE→financial-entry/cross-check, and create-appointment with its
+  **synchronous geocoding** (a real external call on the write path in prod). Measure
+  those in Phase B against the real Mapbox + DB.
+- **Detail reads are cheap; the relatively expensive read is the LIST enrichment.** The
+  list endpoints enrich every row (`inspectorIssue` DISTINCT ON, `fileCounts`,
+  `hasUnseenIssues`, agency/branch joins) and serialize 25 rows; a single-row detail is
+  ~12 ms. A targeted optimisation of the list enrichment would move the hottest read
+  (`appointments_list`) more than any index.
+- **The app absorbs a 7.5× surge and recovers instantly** — strong resilience: elevated
+  latency + per-token 429 back-pressure under the burst, zero errors, immediate return
+  to baseline. No warm-up penalty, no queue build-up.
+- **New action item — the login rate limit.** `POST /v1/auth/login` is capped at
+  **30/min per IP**. With `trustProxy` off, every request behind the Fly proxy / a
+  shared office NAT shares one key, so a whole agency logging in at 9 a.m. from one
+  office IP could hit the cap. Confirm how prod resolves the client IP, and consider
+  keying the login limit by email (not IP) or raising it for authenticated office
+  ranges. bcrypt cost 10 (~280 ms/login) is the right security tradeoff and the cap
+  actually protects the single vCPU — the concern is legitimate-user lockout, not CPU.

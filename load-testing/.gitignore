@@ -10,3 +10,7 @@ results/
 docker/.env.app
 docker/.env.host
 docker/*.pem
+
+# login/write test inputs (derived from the seeded DB)
+creds-emails.json
+draft-ids.json
