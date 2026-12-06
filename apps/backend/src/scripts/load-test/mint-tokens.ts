@@ -29,6 +29,11 @@ function requireEnv(key: string): string {
 }
 
 async function main(): Promise<void> {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== 'true') {
+    console.error('Refusing to mint load-test tokens with NODE_ENV=production. Set ALLOW_PROD_SEED=true to override.');
+    process.exit(1);
+  }
+
   const ttlMinutes = Number.parseInt(process.env.LOADTEST_TOKEN_TTL_MIN ?? '720', 10);
   const jwt = new JwtService({
     // Same \n normalization the composition root applies (container.ts).
@@ -60,7 +65,8 @@ async function main(): Promise<void> {
   );
 
   const outDir = process.env.LOADTEST_OUT ?? path.resolve(process.cwd(), '..', '..', 'load-testing');
-  mkdirSync(outDir, { recursive: true });
+  // Token files are credentials: owner-only dir + files (0700 / 0600).
+  mkdirSync(outDir, { recursive: true, mode: 0o700 });
 
   const json = {
     generatedAt: new Date().toISOString(),
@@ -69,10 +75,10 @@ async function main(): Promise<void> {
     counts: minted.reduce<Record<string, number>>((acc, m) => ({ ...acc, [m.role]: (acc[m.role] ?? 0) + 1 }), {}),
     subjects: minted,
   };
-  writeFileSync(path.join(outDir, 'tokens.json'), JSON.stringify(json, null, 2));
+  writeFileSync(path.join(outDir, 'tokens.json'), JSON.stringify(json, null, 2), { mode: 0o600 });
 
   const csv = ['label,role,token', ...minted.map((m) => `${m.label},${m.role},${m.token}`)].join('\n');
-  writeFileSync(path.join(outDir, 'tokens.csv'), csv);
+  writeFileSync(path.join(outDir, 'tokens.csv'), csv, { mode: 0o600 });
 
   // Filled Postman environment (one representative token per role) next to the
   // committed template, so the collection is importable and runnable at once.
@@ -91,8 +97,8 @@ async function main(): Promise<void> {
     _postman_variable_scope: 'environment',
   };
   const postmanDir = path.join(outDir, 'postman');
-  mkdirSync(postmanDir, { recursive: true });
-  writeFileSync(path.join(postmanDir, 'properfy.local.postman_environment.json'), JSON.stringify(env, null, 2));
+  mkdirSync(postmanDir, { recursive: true, mode: 0o700 });
+  writeFileSync(path.join(postmanDir, 'properfy.local.postman_environment.json'), JSON.stringify(env, null, 2), { mode: 0o600 });
 
   console.log(`\n=== mint-tokens ===`);
   console.log(`Minted ${minted.length} tokens (TTL ${ttlMinutes} min) by role:`, json.counts);
