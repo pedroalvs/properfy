@@ -250,6 +250,7 @@ Templates are configurable per agency (logo, custom text, signature, dynamic var
 - API integration: `Supertest`
 - Frontend E2E: `Playwright`. The web suite (`apps/web/tests/e2e`, all API calls stubbed) is a CI gate (`test-web-e2e`). The PWA suite (`apps/pwa/tests/e2e`, all API calls stubbed, Chromium + WebKit) is a CI gate (`test-pwa-e2e`) — hermetic, with a `globalSetup` that requires both workspace `dist/` built; see `apps/pwa/CLAUDE.md` §10.
 - Coverage target (not enforced by CI today): `70%` global, `80%+` for critical modules (auth, appointments, finance)
+- **Load / stress testing (not in CI):** a reusable suite lives in `load-testing/` (k6 + Postman + run guide) with its seed/token/query scripts in `apps/backend/src/scripts/load-test/`. Used for the pre-production latency-profile + stress exercise; see `load-testing/README.md`.
 - CI gate (`.github/workflows/ci.yml`, on every PR and push to `develop`, `staging`, `main`): lint + typecheck (all four workspaces), OpenAPI ↔ api-types freshness, unit/integration tests (shared, backend, web, pwa), web E2E, Prisma schema validation, `prisma migrate deploy` twice against a fresh PostGIS database, real-database integration tests (testcontainers), and build. Node 24 only.
 
 ---

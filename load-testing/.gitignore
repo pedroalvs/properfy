@@ -1,0 +1,8 @@
+# Minted access tokens for simulated users — credentials, never commit.
+tokens.json
+tokens.csv
+# Generated Postman environment holding real tokens (template is committed).
+postman/properfy.local.postman_environment.json
+# k6 / postman run outputs
+results/
+*.summary.json
