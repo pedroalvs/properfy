@@ -32,6 +32,43 @@ The deliverable is [`readiness-report.md`](./readiness-report.md), filled from t
 
 ## Phase A — Local
 
+### Option 1 — one-command production-shaped stack (recommended)
+
+`load-testing/docker/` brings up the **production topology**: two identical API
+machines (1 vCPU / 1 GB each, mirroring `fly.production.toml`) behind an nginx
+round-robin LB, plus PostgreSQL/PostGIS and the migrator. It boots in strict
+`NODE_ENV=production` mode with externals stubbed (no cost, no side effects).
+
+```bash
+cd load-testing/docker
+docker compose -f docker-compose.loadtest.yml build
+docker compose -f docker-compose.loadtest.yml up -d          # db → migrate → app1+app2 → lb
+
+# seed + mint from the host against the published DB port (55432):
+cd ../../apps/backend
+npx tsx --env-file ../../load-testing/docker/.env.host src/scripts/load-test/seed.ts
+npx tsx --env-file ../../load-testing/docker/.env.host src/scripts/load-test/mint-tokens.ts
+npx tsx --env-file ../../load-testing/docker/.env.host src/scripts/load-test/perf-queries.ts
+
+# load via k6 in Docker on the stack's network (target the LB directly as http://lb:80):
+cd ../..
+NET=properfy-loadtest_default
+docker run --rm --network "$NET" -v "$PWD/load-testing":/ltest -e BASE_URL=http://lb:80 grafana/k6 run /ltest/k6/smoke.js
+docker run --rm --network "$NET" -v "$PWD/load-testing":/ltest -e BASE_URL=http://lb:80 -e PEAK=150 \
+  grafana/k6 run --summary-export=/ltest/results/ramp.summary.json /ltest/k6/ramp.js
+
+docker compose -f load-testing/docker/docker-compose.loadtest.yml down -v   # tear down + wipe
+```
+
+Env files (`docker/.env.app`, `docker/.env.host`) are generated with fresh RS256 +
+encryption keys and are git-ignored (they are credentials). The containers set
+`RATE_LIMIT_GLOBAL_MAX` high so a single-IP generator measures app capacity instead
+of the per-IP anti-abuse guard (production keeps the default 200); the per-token
+heavy-endpoint buckets stay in force. `/metrics` is scrapable per instance on
+`localhost:3001` (app1) and `localhost:3002` (app2); the load target is `localhost:8080`.
+
+### Option 2 — against your own Postgres
+
 ### 0. Prerequisites
 
 - A local **PostgreSQL + PostGIS** (the repo `docker-compose.yml` does NOT provide a DB).

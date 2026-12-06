@@ -16,6 +16,12 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().optional(),
   ENABLE_JOB_QUEUE: z.enum(['true', 'false']).default('false'),
 
+  // Global per-IP request ceiling (@fastify/rate-limit). Default 200/min matches
+  // production and is never raised there. Load/stress runs set it high so a
+  // single-IP generator measures app capacity instead of the anti-abuse guard;
+  // the per-token heavy-endpoint buckets stay in force regardless.
+  RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().positive().default(200),
+
   // Optional JWT rotation
   JWT_PREVIOUS_PUBLIC_KEY: z.string().optional(),
   JWT_PREVIOUS_KEY_ID: z.string().optional(),

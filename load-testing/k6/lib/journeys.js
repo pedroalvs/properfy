@@ -22,14 +22,24 @@ const TODAY = ymd(new Date());
 const daysAgo = (n) => ymd(new Date(Date.now() - n * 86400000));
 
 export const endpointErrors = new Rate('endpoint_errors');
+// 429 in this run is purely the designed PER-TOKEN back-pressure (the global
+// per-IP cap is raised for the load stack), so it is tracked separately and not
+// counted as an app failure — it is the rate limiter working as intended.
+export const rateLimited = new Rate('rate_limited');
 
-function get(path, token, name) {
-  const res = http.get(`${BASE}${path}`, {
+function get(path, token, name, okExtra) {
+  // Accept 2xx/3xx, 429 (designed back-pressure) and any listed domain status
+  // (e.g. 404 "no published route today") — none is a server failure.
+  const okStatuses = okExtra ? [429, ...okExtra] : [429];
+  const params = {
     headers: { Authorization: `Bearer ${token}` },
     tags: { name },
-  });
-  const ok = res.status > 0 && res.status < 400;
-  check(res, { [`${name} <400`]: () => ok });
+    responseCallback: http.expectedStatuses({ min: 200, max: 399 }, ...okStatuses),
+  };
+  const res = http.get(`${BASE}${path}`, params);
+  const ok = (res.status > 0 && res.status < 400) || okStatuses.includes(res.status);
+  rateLimited.add(res.status === 429, { name });
+  check(res, { [`${name} ok`]: () => ok });
   endpointErrors.add(!ok, { name });
   return res;
 }
@@ -56,7 +66,7 @@ function opsJourney(sub) {
 function inspectorJourney(sub) {
   get('/v1/inspector/schedule', sub.token, 'insp_schedule');
   get('/v1/inspector/offers', sub.token, 'insp_offers');
-  get(`/v1/inspector/day-plans/${TODAY}`, sub.token, 'insp_day_plan');
+  get(`/v1/inspector/day-plans/${TODAY}`, sub.token, 'insp_day_plan', [404]); // 404 = no published route that day (plans not seeded)
   get('/v1/inspector/earnings/summary', sub.token, 'insp_earnings');
   get('/v1/inspector/program', sub.token, 'insp_program');
 }

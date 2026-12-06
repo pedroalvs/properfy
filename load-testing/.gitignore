@@ -6,3 +6,7 @@ postman/properfy.local.postman_environment.json
 # k6 / postman run outputs
 results/
 *.summary.json
+# Docker stack env files — hold JWT signing keys + encryption keys, never commit.
+docker/.env.app
+docker/.env.host
+docker/*.pem

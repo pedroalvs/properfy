@@ -61,7 +61,7 @@ async function main(): Promise<void> {
     'appointments list (tenant+order)',
     prisma.$queryRaw`EXPLAIN (ANALYZE, FORMAT TEXT, TIMING TRUE)
       SELECT * FROM appointments
-      WHERE deleted_at IS NULL AND tenant_id = ${tenantId}::uuid
+      WHERE deleted_at IS NULL AND tenant_id::text = ${tenantId}
       ORDER BY scheduled_date DESC, created_at DESC
       LIMIT 25 OFFSET 0`,
   );
