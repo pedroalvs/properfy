@@ -13,6 +13,7 @@ import {
 import { getEnv } from './env';
 import { metrics } from '../shared/infrastructure/metrics';
 import { TooManyRequestsError, ForbiddenError } from '../shared/domain/errors';
+import { clientIp } from '../shared/interfaces/client-ip';
 
 export async function registerPlugins(app: FastifyInstance): Promise<void> {
   const env = getEnv();
@@ -66,6 +67,13 @@ export async function registerPlugins(app: FastifyInstance): Promise<void> {
   await app.register(rateLimit, {
     max: 200,
     timeWindow: '1 minute',
+    // Key by the REAL client IP, not the socket address. Behind Fly's proxy the
+    // socket IP (`request.ip`, with trustProxy off) is the proxy's address —
+    // identical for every client — which would collapse this limit AND the
+    // per-route login limit (both inherit this keyGenerator) into a single
+    // platform-wide bucket, turning the login throttle into a DoS vector. See
+    // `client-ip.ts` for why we read Fly-Client-IP and never X-Forwarded-For.
+    keyGenerator: (request) => clientIp(request),
     // @fastify/rate-limit THROWS whatever this returns (index.js:261), and the
     // thrown value lands in the global error handler. Returning a plain
     // `{ error: {...} }` object here is what made every rate-limited request a

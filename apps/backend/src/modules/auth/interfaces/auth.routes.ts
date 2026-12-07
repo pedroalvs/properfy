@@ -12,6 +12,7 @@ import type { DisableTotpUseCase } from '../application/use-cases/disable-totp.u
 import type { RequestPasswordResetUseCase } from '../application/use-cases/request-password-reset.use-case';
 import type { ConsumePasswordResetUseCase } from '../application/use-cases/consume-password-reset.use-case';
 import type { UpdateMyTimezoneUseCase } from '../application/use-cases/update-my-timezone.use-case';
+import { clientIp } from '../../../shared/interfaces/client-ip';
 import {
   loginSchema,
   refreshSchema,
@@ -85,7 +86,7 @@ export async function registerAuthRoutes(
       email: parsed.data.email,
       password: parsed.data.password,
       totpCode: parsed.data.totpCode,
-      ipAddress: request.ip,
+      ipAddress: clientIp(request),
       userAgent: request.headers['user-agent']?.slice(0, 500),
     });
     return reply.status(200).send(result);
