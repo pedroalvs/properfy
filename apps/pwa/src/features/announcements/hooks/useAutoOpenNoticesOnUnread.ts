@@ -3,9 +3,11 @@ import { useInspectorMe } from '@/features/profile/hooks/useInspectorMe';
 import { useUnreadNoticeCount } from './useUnreadNoticeCount';
 
 /**
- * Opens the notices modal ONCE per app launch when the inspector has unread
+ * Makes the notices modal visible ONCE per app launch when the inspector has unread
  * announcements — so "open the app on the notifications screen" (the modal) when
- * something is waiting, without ever re-popping it as the inspector navigates.
+ * something is waiting, without ever re-popping it as the inspector navigates. The
+ * `openModal` passed in only sets the open flag (never resets the selected notice),
+ * so a push deep-link that already chose a notice keeps its detail view.
  *
  * Every guard fails closed:
  * - `isSuccess`: wait for the real `/unread-count` response. `count` defaults to 0
@@ -18,7 +20,7 @@ import { useUnreadNoticeCount } from './useUnreadNoticeCount';
  *   re-evaluates the module and resets it, so this is effectively once per launch;
  *   in-app (SPA) navigation keeps the provider mounted, so it never re-pops.
  */
-export function useAutoOpenNoticesOnUnread(openNotices: () => void) {
+export function useAutoOpenNoticesOnUnread(openModal: () => void) {
   const { count, isSuccess } = useUnreadNoticeCount();
   const { data: me } = useInspectorMe();
   const openedRef = useRef(false);
@@ -29,6 +31,6 @@ export function useAutoOpenNoticesOnUnread(openNotices: () => void) {
     if (openedRef.current) return;
     if (!isSuccess || !onboardingComplete || count <= 0) return;
     openedRef.current = true;
-    openNotices();
-  }, [isSuccess, onboardingComplete, count, openNotices]);
+    openModal();
+  }, [isSuccess, onboardingComplete, count, openModal]);
 }

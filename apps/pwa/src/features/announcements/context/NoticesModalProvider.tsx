@@ -45,7 +45,11 @@ export function NoticesModalProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Auto-open once per launch when there are unread notices (see the hook's guards).
-  useAutoOpenNoticesOnUnread(openNotices);
+  // It only makes the modal VISIBLE — never clears the selection — so if a push
+  // deep-link already chose a notice (the trampoline called selectNotice), auto-open
+  // keeps that detail open instead of snapping back to the list.
+  const ensureOpen = useCallback(() => setIsOpen(true), []);
+  useAutoOpenNoticesOnUnread(ensureOpen);
 
   const value = useMemo<NoticesModalValue>(
     () => ({ isOpen, selectedNoticeId, openNotices, closeNotices, selectNotice }),

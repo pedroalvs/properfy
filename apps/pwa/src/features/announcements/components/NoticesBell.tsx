@@ -9,20 +9,23 @@ import { NoticesModalContext } from '../context/NoticesModalProvider';
  * Today `TodayHeader`). It carries the unread badge — the single source now that the
  * bottom-nav "More" tab no longer does — and opens the app-wide notices modal.
  *
- * Reads the modal context tolerantly (like `PushStatusIndicator` reads push): a page
- * unit-test that renders a header without the provider still renders the bell; the
- * click is simply a no-op there.
+ * Reads the modal context tolerantly (like `PushStatusIndicator` reads push) and
+ * renders NOTHING when there is no provider — e.g. the `/execution` screen sits
+ * outside `PwaLayout`, so a bell there could never open anything; a dead, badged
+ * affordance is worse than no bell.
  */
 export function NoticesBell() {
-  const { count } = useUnreadNoticeCount();
   const modal = useContext(NoticesModalContext);
+  const { count } = useUnreadNoticeCount();
   const hasUnread = count > 0;
   const badgeLabel = count > 9 ? '9+' : String(count);
+
+  if (!modal) return null;
 
   return (
     <Button
       variant="icon"
-      onClick={() => modal?.openNotices()}
+      onClick={modal.openNotices}
       aria-label={hasUnread ? `Notifications, ${count} unread` : 'Notifications'}
       data-testid="notices-bell"
       className="relative h-9 w-9 min-h-0 min-w-0 text-muted-foreground"

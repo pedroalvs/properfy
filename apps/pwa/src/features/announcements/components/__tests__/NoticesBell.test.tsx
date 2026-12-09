@@ -60,10 +60,10 @@ describe('NoticesBell', () => {
     expect(ctx.openNotices).toHaveBeenCalledTimes(1);
   });
 
-  it('is a safe no-op when rendered without a provider', async () => {
-    render(<NoticesBell />);
-    await userEvent.click(screen.getByTestId('notices-bell'));
-    // No throw; the bell still renders.
-    expect(screen.getByTestId('notices-bell')).toBeInTheDocument();
+  it('renders nothing when there is no provider (e.g. the execution screen)', () => {
+    const { container } = render(<NoticesBell />);
+    // A dead, badged bell would be worse than no bell — it hides instead.
+    expect(screen.queryByTestId('notices-bell')).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 });
