@@ -9,7 +9,8 @@ import { RentalTenantPortalActivityEntity } from '../../domain/rental-tenant-por
 import { AppointmentRestrictionEntity } from '../../../appointment/domain/appointment-restriction.entity';
 import type { AppointmentEntity } from '../../../appointment/domain/appointment.entity';
 import type { IRentalTenantPortalTokenRepository } from '../../domain/rental-tenant-portal-token.repository';
-import type { AvailableSlot } from '@properfy/shared';
+import { formatCivilDate, type AvailableSlot } from '@properfy/shared';
+import type { IPortalInspectorNoticePublisher } from '../../domain/portal-inspector-notice.publisher';
 import type {
   ExecuteStatusTransitionInput,
   ExecuteStatusTransitionOutput,
@@ -23,7 +24,6 @@ import {
   PortalTokenAlreadyUsedError,
 } from '../../domain/rental-tenant-portal.errors';
 import { NotFoundError } from '../../../../shared/domain/errors';
-import { ConfirmationCycleNotFoundError } from '../../../appointment/domain/confirmation-cycle.errors';
 
 interface IStatusTransitionUseCase {
   execute(input: ExecuteStatusTransitionInput): Promise<ExecuteStatusTransitionOutput>;
@@ -68,6 +68,8 @@ export class ReportUnavailabilityUseCase {
     private readonly tokenRepo?: IRentalTenantPortalTokenRepository,
     private readonly cycleService?: ConfirmationCycleService,
     private readonly logger?: Logger,
+    /** Optional (C7 #35). When wired, pushes a TENANT_CANCELLED notice to the inspector that was assigned. */
+    private readonly inspectorNotifier?: IPortalInspectorNoticePublisher,
   ) {}
 
   async execute(input: ReportUnavailabilityInput) {
@@ -119,10 +121,12 @@ export class ReportUnavailabilityUseCase {
     }
 
     // 4. After inspection start, the portal becomes view-only for every action.
+    // An abandoned check-in (post-check-in can't-do, then re-offer) does NOT count
+    // as started: the job is live again and the portal must keep working (D13).
     const execution = this.executionRepo
       ? await this.executionRepo.findByAppointmentId(input.appointmentId)
       : null;
-    if (execution) {
+    if (execution && !execution.isAbandoned()) {
       throw new PortalInspectionAlreadyStartedError();
     }
 
@@ -211,19 +215,17 @@ export class ReportUnavailabilityUseCase {
       rentalTenantConfirmationStatus: appointment.rentalTenantConfirmationStatus,
     };
 
-    // 5. Update appointment confirmation status via cycle service (if wired)
+    // C7 #35: capture the assigned inspector BEFORE the rejection below, because the
+    // SCHEDULED/AWAITING_INSPECTOR → REJECTED transition nulls `inspectorId`. Read
+    // afterwards it would always be null and no inspector would ever be notified.
+    const assignedInspectorId = appointment.inspectorId;
+
+    // 5. Update appointment confirmation status via cycle service (if wired).
+    // O-11: `markUnavailable` now CREATES an UNAVAILABLE cycle when none exists, so
+    // the "no cycle → denorm-only" fallback is gone; terminal-cycle and DB errors
+    // propagate (never a fallback case).
     if (this.cycleService) {
-      try {
-        await this.cycleService.markUnavailable(input.appointmentId, appointment.tenantId);
-      } catch (error) {
-        // Only a missing cycle (pre-feature appointment) is a fallback case. A
-        // terminal-cycle violation or a transient DB error must propagate, not
-        // be silently converted into a successful UNAVAILABLE write.
-        if (!(error instanceof ConfirmationCycleNotFoundError)) throw error;
-        await this.appointmentRepo.update(input.appointmentId, appointment.tenantId, {
-          rentalTenantConfirmationStatus: 'UNAVAILABLE',
-        });
-      }
+      await this.cycleService.markUnavailable(input.appointmentId, appointment.tenantId);
       if (input.rentalTenantNote !== undefined) {
         await this.appointmentRepo.update(input.appointmentId, appointment.tenantId, {
           rentalTenantNote: input.rentalTenantNote,
@@ -312,6 +314,33 @@ export class ReportUnavailabilityUseCase {
         },
         occurredAt: new Date(),
       });
+    }
+
+    // 11. C7 #35 — push notice to the inspector that was assigned, telling them the
+    // rental tenant can't attend and the job has left their schedule (in-app
+    // Announcement + Web Push; non-critical, never SMS). The job is now REJECTED and
+    // unassigned, so the notice uses the default Announcements deep link rather than
+    // /schedule/:id (which would dangle), mirroring the T-1 auto-reject notice.
+    // Best-effort and idempotent by dedupeKey: a notice failure must never fail the
+    // decline (already committed above). Lock-screen-safe body (no tenant PII).
+    if (this.inspectorNotifier && assignedInspectorId) {
+      try {
+        const dateLabel = formatCivilDate(appointment.scheduledDate);
+        await this.inspectorNotifier.execute({
+          type: 'TENANT_CANCELLED',
+          inspectorIds: [assignedInspectorId],
+          title: 'Inspection cancelled by tenant',
+          body: dateLabel
+            ? `The rental tenant can no longer attend an inspection scheduled for ${dateLabel}. It has been removed from your schedule.`
+            : `The rental tenant can no longer attend an inspection. It has been removed from your schedule.`,
+          dedupeKey: `portal-cancelled:${input.appointmentId}:${input.tokenId}`,
+        });
+      } catch (err) {
+        this.logger?.error(
+          { err, appointmentId: input.appointmentId },
+          'Failed to notify inspector of a rental-tenant cancellation',
+        );
+      }
     }
   }
 }

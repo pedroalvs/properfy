@@ -69,15 +69,43 @@ describe('ScheduleHistoryList', () => {
     expect(names).toHaveLength(3);
   });
 
+  it('wires the #2 alert flags through to the history card badges', () => {
+    render(
+      <ScheduleHistoryList
+        items={[
+          makeItem({
+            alerts: { hasOpenIssue: true, keyRequired: true, hasKeyLocation: false, hasRestrictions: true },
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByTestId('alert-badge-issue')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-badge-key-required')).toBeInTheDocument();
+    expect(screen.getByTestId('alert-badge-restrictions')).toBeInTheDocument();
+    expect(screen.queryByTestId('alert-badge-key-location')).toBeNull();
+  });
+
   it('renders shared empty state when items is empty', () => {
     render(<ScheduleHistoryList items={[]} />);
     expect(screen.getByTestId('history-empty')).toBeInTheDocument();
     expect(screen.getByText('No completed inspections')).toBeInTheDocument();
   });
 
+  it('shows a "Last updated" line when given a timestamp (#31)', () => {
+    render(<ScheduleHistoryList items={[items[0]!]} lastUpdatedAt={Date.now()} />);
+    expect(screen.getByTestId('history-last-updated')).toHaveTextContent(/Last updated/);
+  });
+
+  it('omits the "Last updated" line without a timestamp', () => {
+    render(<ScheduleHistoryList items={[items[0]!]} />);
+    expect(screen.queryByTestId('history-last-updated')).not.toBeInTheDocument();
+  });
+
   it('navigates to /schedule/:id when a card is clicked', () => {
     render(<ScheduleHistoryList items={[items[0]!]} />);
     fireEvent.click(screen.getByTestId(`appointment-card-${items[0]!.id}`));
-    expect(mockNavigate).toHaveBeenCalledWith(`/schedule/${items[0]!.id}`);
+    expect(mockNavigate).toHaveBeenCalledWith(`/schedule/${items[0]!.id}`, {
+      state: { from: 'schedule' },
+    });
   });
 });

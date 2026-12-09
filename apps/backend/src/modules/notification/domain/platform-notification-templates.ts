@@ -42,7 +42,7 @@ export interface PlatformTemplateSeed {
  * `getProtectedClass`, so a row's class ended up depending on which write path
  * touched it last: templates edited through the UI were correct, templates only
  * ever seeded were not. That is how the four appointment-action SMS codes came to
- * be consent-suppressible while their email twins were not.
+ * be OPERATIONAL (counted against the daily cap) while their email twins were not.
  *
  * `getDefaultClass` already resolves PROTECTED → DEFAULT → OPERATIONAL, so the
  * catalogue stays the single source of truth and the seeder stops having an
@@ -216,9 +216,17 @@ const REJECTED_AGENCY_HTML = renderAppointmentEmailHtml({
     '{{#if rejectionReason}}' +
     `<p style="${EMAIL_CALLOUT_STYLE}"><strong>Reason:</strong> {{rejectionReason}}</p>` +
     '{{/if}}' +
+    // When the inspector reported "Can't do this job" from the property, operations
+    // re-offer it — the agency need not act (F03, L-F03-07 / D26).
+    '{{#if rejectedByInspector}}' +
+    '<p>The inspector{{#if inspectorName}} ({{inspectorName}}){{/if}} reported from the ' +
+    "property that they couldn't complete this inspection. Operations have been notified " +
+    "and will offer the job again; you don't need to do anything unless we contact you.</p>" +
+    '{{else}}' +
     '<p>This inspection will not go ahead as scheduled and needs to be rearranged. ' +
     'Where the tenant told us when they are available, those times are recorded ' +
     'against the appointment.</p>' +
+    '{{/if}}' +
     CLOSING_PARAGRAPHS,
 });
 
@@ -319,6 +327,39 @@ const STUCK_ALERT_HTML = renderSystemEmailHtml({
     `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> review the execution and follow up with the inspector.</p>`,
 });
 
+const INSPECTOR_UNABLE_ALERT_HTML = renderSystemEmailHtml({
+  heading: "An inspector couldn't complete a job",
+  contentHtml:
+    '<p>Inspector <strong>{{inspectorName}}</strong> reported from the property that they ' +
+    'cannot complete the inspection for appointment <strong>{{appointmentId}}</strong>.</p>' +
+    '<p>Reason: <strong>{{fieldIssueReason}}</strong>' +
+    '{{#if fieldIssueNote}}<br>Note: {{fieldIssueNote}}{{/if}}</p>' +
+    `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> the job has been rejected and ` +
+    'released. Re-offer it to another inspector (directly or via a service group) when ready.</p>',
+});
+
+const OFFERS_EXPIRED_ALERT_HTML = renderSystemEmailHtml({
+  heading: 'Expired marketplace offers were hidden',
+  contentHtml:
+    '<p>The daily cleanup hid <strong>{{expiredOfferCount}}</strong> marketplace offer(s) ' +
+    'whose scheduled date or time window had already passed on <strong>{{sweepDate}}</strong> ' +
+    'without an inspector accepting.</p>' +
+    `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> the appointments were NOT ` +
+    'cancelled — they are still awaiting an inspector. Review them and re-offer the work (directly ' +
+    'or via a service group) when ready.</p>',
+});
+
+const REPORT_SYNC_STUCK_ALERT_HTML = renderSystemEmailHtml({
+  heading: 'A report is still awaiting sync',
+  contentHtml:
+    '<p>Appointment <strong>{{appointmentCode}}</strong> ({{agencyName}}) was completed by ' +
+    '<strong>{{inspectorName}}</strong>, but the external inspection-app report has been ' +
+    'awaiting sync for more than <strong>{{hoursAwaitingSync}} hours</strong>.</p>' +
+    `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> the job is still DONE — ` +
+    'follow up with the inspector to confirm the report synced, or clear the flag from the ' +
+    '"Awaiting sync" list once confirmed.</p>',
+});
+
 const GROUP_JOB_DETAILS_HTML =
   '<p>Group <strong>{{groupCode}}</strong> — {{jobCount}} job(s)<br>' +
   'Date: <strong>{{scheduledDate}}</strong><br>' +
@@ -359,6 +400,35 @@ const INSPECTOR_GROUP_JOBS_ADDED_HTML = renderSystemEmailHtml({
     'Time window: <strong>{{timeWindow}}</strong></p>' +
     `<p style="${SYSTEM_NOTE_STYLE}"><strong>Action required:</strong> open the Properfy app to see the new addresses and re-plan your route.</p>`,
 });
+
+// ── Tenant arrival-time notices (F06) ────────────────────────────────────────
+const TENANT_ETA_MORNING_HTML = tenantEmailHtml(
+  `<p>Your <strong>${SERVICE_LABEL}</strong>` +
+    '{{#if appointmentCode}} <strong>#{{appointmentCode}}</strong>{{/if}}' +
+    '{{#if propertyAddress}} of <strong>{{propertyAddress}}</strong>{{/if}} is <strong>today, {{scheduledDate}}</strong>.</p>' +
+    '<p>We expect the inspector to arrive between <strong>{{etaFrom}}</strong> and <strong>{{etaTo}}</strong>.</p>' +
+    `<p style="${EMAIL_CALLOUT_STYLE}"><strong>Please note:</strong> this is an estimate based on the inspector's route for the day. ` +
+    'If the inspector is running late, we will let you know.</p>' +
+    CLOSING_PARAGRAPHS,
+);
+
+// Neutral copy: never claims the previous visit finished (false in the CANT_DO
+// path, F06 D16 / L-F06-08) — only that the inspector "is on the way".
+const TENANT_ETA_ON_THE_WAY_HTML = tenantEmailHtml(
+  '<p>The inspector{{#if inspectorName}}, <strong>{{inspectorName}}</strong>,{{/if}} ' +
+    `is on the way to your <strong>${SERVICE_LABEL}</strong>` +
+    '{{#if propertyAddress}} at <strong>{{propertyAddress}}</strong>{{/if}}.</p>' +
+    '<p>Expected arrival: between <strong>{{etaFrom}}</strong> and <strong>{{etaTo}}</strong>.</p>' +
+    CLOSING_PARAGRAPHS,
+);
+
+const TENANT_ETA_DELAY_HTML = tenantEmailHtml(
+  `<p>We are sorry: the inspector is running late for your <strong>${SERVICE_LABEL}</strong>` +
+    '{{#if propertyAddress}} at <strong>{{propertyAddress}}</strong>{{/if}} today.</p>' +
+    '<p>New expected arrival: between <strong>{{etaFrom}}</strong> and <strong>{{etaTo}}</strong>.</p>' +
+    `<p style="${EMAIL_CALLOUT_STYLE}"><strong>Please note:</strong> if this time no longer suits you, ${CONTACT_TEAM_SENTENCE}</p>` +
+    CLOSING_PARAGRAPHS,
+);
 
 export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
   // ── EMAIL templates ────────────────────────────────────────────────────────
@@ -436,9 +506,9 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
     bodyHtml: REJECTED_AGENCY_HTML,
     // Explicit for the same reason as INSPECTION_CANCELLED_AGENCY above: the
     // seeder leaves the column on the OPERATIONAL default when the entry omits
-    // it, and an OPERATIONAL row is consent-checked per recipient, which would
-    // let a branch contact's opt-out suppress the notice telling them to
-    // reschedule. Matches PROTECTED_TEMPLATE_CLASSIFICATIONS in @properfy/shared.
+    // it, and an OPERATIONAL row counts against the agency's daily sending cap,
+    // which could drop the notice telling them to reschedule under load.
+    // Matches PROTECTED_TEMPLATE_CLASSIFICATIONS in @properfy/shared.
     notificationClass: 'TRANSACTIONAL',
   },
   {
@@ -473,7 +543,7 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
   },
   {
     // Internal ops alert (inspection-execution.notify-not-started cron). TRANSACTIONAL so it
-    // can never be consent-blocked, and no unsubscribe footer — the recipient is the ops team.
+    // is always sent and exempt from the daily cap, and no unsubscribe footer — the recipient is the ops team.
     code: 'INSPECTION_STUCK_ALERT',
     channel: 'EMAIL',
     subject: 'Inspection stuck in progress for over {{hoursStuck}} hours',
@@ -482,8 +552,43 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
     notificationClass: 'TRANSACTIONAL',
   },
   {
-    // Security email for the self-service forgot-password flow. TRANSACTIONAL so it can
-    // never be consent-blocked. The resetLink already points at the right app for the
+    // Internal ops alert fanned out to every active OP/AM when an inspector taps "Can't do
+    // this job" (notify-inspector-unable.service). TRANSACTIONAL so it is always sent and
+    // exempt from the daily cap; recipient is the ops team. The note is the inspector's free text and
+    // may be empty. Never carries the inspector's raw coordinates (F03 privacy).
+    code: 'INSPECTOR_UNABLE_ALERT',
+    channel: 'EMAIL',
+    subject: "Inspector couldn't complete appointment {{appointmentId}}",
+    body: 'Inspector {{inspectorName}} reported from the property that they cannot complete the inspection for appointment {{appointmentId}}. Reason: {{fieldIssueReason}}. {{#if fieldIssueNote}}Note: {{fieldIssueNote}}. {{/if}}The job has been rejected and released — re-offer it when ready.',
+    bodyHtml: INSPECTOR_UNABLE_ALERT_HTML,
+    notificationClass: 'TRANSACTIONAL',
+  },
+  {
+    // Daily stale-offer cleanup digest to the operational team (C8 #22/#25). The
+    // offers are hidden (PUBLISHED → DRAFT); the appointments are deliberately
+    // untouched. Payload keys: OFFERS_EXPIRED_ALERT_PAYLOAD_KEYS.
+    code: 'OFFERS_EXPIRED_ALERT',
+    channel: 'EMAIL',
+    subject: '{{expiredOfferCount}} expired marketplace offer(s) hidden on {{sweepDate}}',
+    body: 'The daily cleanup hid {{expiredOfferCount}} marketplace offer(s) whose scheduled date or time window had already passed on {{sweepDate}} without an inspector accepting. The appointments were NOT cancelled — they are still awaiting an inspector. Review and re-offer the work when ready.',
+    bodyHtml: OFFERS_EXPIRED_ALERT_HTML,
+    notificationClass: 'TRANSACTIONAL',
+  },
+  {
+    // Per-job QA alert when a DONE job's external report stays unsynced past the
+    // threshold (#8). TRANSACTIONAL so it is always sent and cap-exempt; recipient is
+    // the ops team. Never carries the inspector's raw coordinates (§7.9). Payload keys:
+    // REPORT_SYNC_STUCK_ALERT_PAYLOAD_KEYS.
+    code: 'REPORT_SYNC_STUCK_ALERT',
+    channel: 'EMAIL',
+    subject: 'Report for {{appointmentCode}} awaiting sync for {{hoursAwaitingSync}}h',
+    body: 'Appointment {{appointmentCode}} ({{agencyName}}) was completed by {{inspectorName}}, but the external inspection-app report has been awaiting sync for more than {{hoursAwaitingSync}} hours. The job is still DONE — follow up with the inspector, or clear the flag from the "Awaiting sync" list once confirmed.',
+    bodyHtml: REPORT_SYNC_STUCK_ALERT_HTML,
+    notificationClass: 'TRANSACTIONAL',
+  },
+  {
+    // Security email for the self-service forgot-password flow. TRANSACTIONAL so it is
+    // always sent and exempt from the daily cap. The resetLink already points at the right app for the
     // recipient (web app, or PWA for inspectors).
     code: 'PASSWORD_RESET',
     channel: 'EMAIL',
@@ -492,8 +597,8 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
     bodyHtml: PASSWORD_RESET_HTML,
     notificationClass: 'TRANSACTIONAL',
   },
-  // Inspector-directed operational mail. TRANSACTIONAL so it can never be
-  // consent-blocked, and deliberately absent from MANDATORY_TEMPLATE_CODES:
+  // Inspector-directed operational mail. TRANSACTIONAL so it is always sent and
+  // exempt from the daily cap, and deliberately absent from MANDATORY_TEMPLATE_CODES:
   // the recipient is a contractor, not an agency's rental tenant, so these must
   // not appear in the per-agency template customization UI.
   {
@@ -586,5 +691,59 @@ export const PLATFORM_TEMPLATES: PlatformTemplateSeed[] = [
     subject: 'How did your inspection go?',
     body: `Your inspection has been completed. Tell us how it went: {{surveyLink}}`,
     bodyHtml: SATISFACTION_SURVEY_HTML,
+  },
+  // ── Inspector notice SMS fallback (F02-1) ────────────────────────────────
+  // Triple-stash: the body is free operator text and the renderer escapes HTML
+  // (`noEscape: false`), so `{{message}}` would send `&amp;`. notificationClass is declared
+  // explicitly because the seed only stores the declared/derived class and the catalogue
+  // test compares it against getProtectedClass('INSPECTOR_NOTICE_SMS') = TRANSACTIONAL.
+  {
+    code: 'INSPECTOR_NOTICE_SMS',
+    channel: 'SMS',
+    subject: null,
+    body: '{{{message}}}',
+    notificationClass: 'TRANSACTIONAL',
+  },
+  // ── Tenant arrival-time notices (F06) ──────────────────────────────────────
+  // One code, two channel rows each; class derived to OPERATIONAL (counts against the daily cap);
+  // SMS bodies are GSM-7 only (no apostrophe / en dash).
+  {
+    code: 'TENANT_ETA_MORNING',
+    channel: 'EMAIL',
+    subject: 'Your inspection today: arrival between {{etaFrom}} and {{etaTo}}',
+    body: `Dear {{rentalTenantName}}, your inspection at {{propertyAddress}} is today, {{scheduledDate}}. We expect the inspector to arrive between {{etaFrom}} and {{etaTo}}. This is an estimate based on the inspector's route for the day. If the inspector is running late, we will let you know.`,
+    bodyHtml: TENANT_ETA_MORNING_HTML,
+  },
+  {
+    code: 'TENANT_ETA_MORNING',
+    channel: 'SMS',
+    subject: null,
+    body: 'Properfy: Hi {{rentalTenantName}}, your inspection is today. The inspector is expected to arrive between {{etaFrom}} and {{etaTo}}.',
+  },
+  {
+    code: 'TENANT_ETA_ON_THE_WAY',
+    channel: 'EMAIL',
+    subject: 'Your inspector is on the way',
+    body: `Dear {{rentalTenantName}}, the inspector is on the way to your inspection at {{propertyAddress}}. Expected arrival: between {{etaFrom}} and {{etaTo}}.`,
+    bodyHtml: TENANT_ETA_ON_THE_WAY_HTML,
+  },
+  {
+    code: 'TENANT_ETA_ON_THE_WAY',
+    channel: 'SMS',
+    subject: null,
+    body: 'Properfy: Hi {{rentalTenantName}}, your inspector is on the way and is expected to arrive between {{etaFrom}} and {{etaTo}}.',
+  },
+  {
+    code: 'TENANT_ETA_DELAY',
+    channel: 'EMAIL',
+    subject: 'Your inspector is running late',
+    body: `Dear {{rentalTenantName}}, we are sorry: the inspector is running late for your inspection at {{propertyAddress}} today. New expected arrival: between {{etaFrom}} and {{etaTo}}. If this time no longer suits you, please contact our bookings team by replying to this email.`,
+    bodyHtml: TENANT_ETA_DELAY_HTML,
+  },
+  {
+    code: 'TENANT_ETA_DELAY',
+    channel: 'SMS',
+    subject: null,
+    body: 'Properfy: Hi {{rentalTenantName}}, your inspector is running late. New expected arrival: between {{etaFrom}} and {{etaTo}}. Sorry for the delay.',
   },
 ];

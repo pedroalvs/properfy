@@ -1,0 +1,94 @@
+# Production-shaped local stack for load/stress testing.
+#
+# Mirrors the Fly production topology: TWO identical API machines
+# (shared-cpu-1x = 1 vCPU, 1 GB each — see fly.production.toml) behind a
+# round-robin load balancer, plus the PostgreSQL/PostGIS database and the
+# one-shot migrator. The DB is intentionally NOT resource-capped: production
+# runs managed Supabase (a much larger tier), so pinning it to 1 CPU here would
+# invent a bottleneck that does not exist in production. The faithful part is
+# the app tier (2× 1cpu/1gb behind the LB); the DB caveat is noted in the report.
+#
+# Usage (from this directory):
+#   docker compose -f docker-compose.loadtest.yml build
+#   docker compose -f docker-compose.loadtest.yml up -d
+#   docker compose -f docker-compose.loadtest.yml down -v   # wipe (incl. volume)
+
+name: properfy-loadtest
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: properfy
+      POSTGRES_PASSWORD: properfy
+      POSTGRES_DB: properfy
+    ports:
+      - "55432:5432"            # published for host-side seed / mint / perf-queries
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: "256mb"           # headroom for parallel query sorts/hashes under load
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U properfy -d properfy"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: applies prisma migrate deploy, then exits. App services wait for it.
+  migrate:
+    image: properfy-loadtest-api
+    env_file: [.env.app]
+    command: ["sh", "-lc", "cd /app/apps/backend && prisma migrate deploy"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app1:
+    build:
+      context: ../..
+      dockerfile: apps/backend/Dockerfile
+    image: properfy-loadtest-api
+    env_file: [.env.app]
+    ports:
+      - "3001:3000"             # direct access for /metrics scraping
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  app2:
+    image: properfy-loadtest-api
+    env_file: [.env.app]
+    ports:
+      - "3002:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1024M
+
+  lb:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8080:80"               # the load target: http://localhost:8080
+    depends_on:
+      app1:
+        condition: service_healthy
+      app2:
+        condition: service_healthy
+
+volumes:
+  pgdata:

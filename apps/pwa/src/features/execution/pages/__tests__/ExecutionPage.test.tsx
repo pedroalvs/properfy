@@ -28,6 +28,16 @@ vi.mock('@/features/schedule/hooks/useInspectorAppointment', () => ({
   useInspectorAppointment: vi.fn(),
 }));
 
+// The DONE panel reads the day plan to surface the next stop (B3). Mock the hook so the
+// page never hits the network and each test controls whether a next stop exists.
+vi.mock('@/features/today/hooks/useCivilToday', () => ({
+  useCivilToday: () => '2026-11-05',
+}));
+
+vi.mock('@/features/day-plan/hooks/useDayPlan', () => ({
+  useDayPlan: vi.fn(),
+}));
+
 vi.mock('../../hooks/useLocalExecutionState', () => ({
   useLocalExecutionState: vi.fn(),
 }));
@@ -42,6 +52,16 @@ vi.mock('../../hooks/useStartInspection', () => ({
 
 vi.mock('../../hooks/useFinishInspection', () => ({
   useFinishInspection: vi.fn(),
+}));
+
+// The real useExecutionActions runs here; stub the report-sync declare so the
+// "No" check-out path doesn't reach the network (#8 Onda D).
+const mockDeclareReportSyncMutateAsync = vi.fn();
+vi.mock('@/features/report-sync/hooks/useReportSync', () => ({
+  useDeclareReportSyncPending: () => ({
+    mutateAsync: mockDeclareReportSyncMutateAsync,
+    isPending: false,
+  }),
 }));
 
 vi.mock('../../components/PreStartPanel', () => ({
@@ -86,12 +106,15 @@ vi.mock('@/hooks/useSnackbar', () => ({
 }));
 
 import { useInspectorAppointment } from '@/features/schedule/hooks/useInspectorAppointment';
+import { useDayPlan } from '@/features/day-plan/hooks/useDayPlan';
+import { buildDayPlan, buildStop } from '@/features/day-plan/__fixtures__/day-plan';
 import { useLocalExecutionState } from '../../hooks/useLocalExecutionState';
 import { useStartInspection } from '../../hooks/useStartInspection';
 import { useFinishInspection } from '../../hooks/useFinishInspection';
 import { useSnackbar } from '@/hooks/useSnackbar';
 
 const mockUseInspectorAppointment = vi.mocked(useInspectorAppointment);
+const mockUseDayPlan = vi.mocked(useDayPlan);
 const mockUseLocalExecutionState = vi.mocked(useLocalExecutionState);
 const mockUseStartInspection = vi.mocked(useStartInspection);
 const mockUseFinishInspection = vi.mocked(useFinishInspection);
@@ -124,6 +147,7 @@ describe('ExecutionPage', () => {
   beforeEach(() => {
     mockStartMutateAsync.mockReset();
     mockFinishMutateAsync.mockReset();
+    mockDeclareReportSyncMutateAsync.mockReset().mockResolvedValue(undefined);
     mockShowError.mockReset();
     mockShowInfo.mockReset();
     mockUseBlocker.mockClear();
@@ -145,6 +169,15 @@ describe('ExecutionPage', () => {
       mutateAsync: mockFinishMutateAsync,
       isPending: false,
     } as ReturnType<typeof useFinishInspection>);
+
+    // Default: no day plan available (no next-stop card). DONE-phase tests override this.
+    mockUseDayPlan.mockReturnValue({
+      data: undefined,
+      state: 'NOT_FOUND',
+      isOffline: false,
+      isLoading: false,
+      refetch: vi.fn(),
+    });
 
     mockUseLocalExecutionState.mockReturnValue({
       state: {
@@ -273,6 +306,111 @@ describe('ExecutionPage', () => {
     expect(clearState).not.toHaveBeenCalled();
   });
 
+  it('surfaces the next route stop on the DONE panel', () => {
+    mockUseInspectorAppointment.mockReturnValue({
+      data: {
+        data: {
+          id: 'apt-1',
+          propertyAddress: '123 Main St',
+          scheduledDate: '2099-12-31',
+          timeSlotStart: '09:00',
+          timeSlotEnd: '11:00',
+        },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as ReturnType<typeof useInspectorAppointment>);
+
+    mockUseLocalExecutionState.mockReturnValue({
+      state: {
+        appointmentId: 'apt-1',
+        phase: 'DONE',
+        pendingSync: false,
+        startLocation: null,
+        finishLocation: null,
+        startedAt: null,
+        errorMessage: null,
+        lastSavedAt: null,
+      },
+      updateState: vi.fn(),
+      clearState: vi.fn(),
+      isRestored: true,
+    });
+
+    mockUseDayPlan.mockReturnValue({
+      data: buildDayPlan({
+        stops: [
+          buildStop({ appointmentId: 'apt-1', sequence: 1, appointmentStatus: 'DONE', executed: true }),
+          buildStop({
+            appointmentId: 'apt-2',
+            sequence: 2,
+            propertyAddress: '2/246 Willoughby Rd, Naremburn NSW 2065',
+            suburb: 'Naremburn',
+          }),
+        ],
+      }),
+      state: 'OK',
+      isOffline: false,
+      isLoading: false,
+      refetch: vi.fn(),
+    });
+
+    renderPage();
+
+    expect(screen.getByTestId('next-inspection')).toBeInTheDocument();
+    expect(screen.getByText('2/246 Willoughby Rd, Naremburn NSW 2065')).toBeInTheDocument();
+    expect(screen.getByTestId('navigate-button')).toBeInTheDocument();
+  });
+
+  it('shows the all-done affordance on the DONE panel for the last stop of the day', () => {
+    mockUseInspectorAppointment.mockReturnValue({
+      data: {
+        data: {
+          id: 'apt-1',
+          propertyAddress: '123 Main St',
+          scheduledDate: '2099-12-31',
+          timeSlotStart: '09:00',
+          timeSlotEnd: '11:00',
+        },
+      },
+      isLoading: false,
+      isError: false,
+      refetch: vi.fn(),
+    } as ReturnType<typeof useInspectorAppointment>);
+
+    mockUseLocalExecutionState.mockReturnValue({
+      state: {
+        appointmentId: 'apt-1',
+        phase: 'DONE',
+        pendingSync: false,
+        startLocation: null,
+        finishLocation: null,
+        startedAt: null,
+        errorMessage: null,
+        lastSavedAt: null,
+      },
+      updateState: vi.fn(),
+      clearState: vi.fn(),
+      isRestored: true,
+    });
+
+    mockUseDayPlan.mockReturnValue({
+      data: buildDayPlan({
+        stops: [buildStop({ appointmentId: 'apt-1', sequence: 1 })],
+      }),
+      state: 'OK',
+      isOffline: false,
+      isLoading: false,
+      refetch: vi.fn(),
+    });
+
+    renderPage();
+
+    expect(screen.getByTestId('all-done-today')).toBeInTheDocument();
+    expect(screen.queryByTestId('next-inspection')).not.toBeInTheDocument();
+  });
+
   it('reserves the iOS home-indicator inset', () => {
     // /execution is registered as a sibling of PwaLayout, so it gets neither the bottom
     // nav nor the layout's `pb-nav-clear`. Every interactive phase ends with its primary
@@ -375,7 +513,9 @@ describe('ExecutionPage', () => {
       } as ReturnType<typeof useInspectorAppointment>);
     }
 
-    const inspectionAppLink = { label: 'Inspection App', url: 'https://inspection.example.com' };
+    // #8 — the sync modal now gates on the appointment's "Apps" tab (effective app
+    // credentials), not the agency-level inspectionAppLink.
+    const syncableApps = [{ id: 'app-1', name: 'Inspection App' }];
 
     beforeEach(() => {
       mockUseLocalExecutionState.mockReturnValue({
@@ -412,9 +552,9 @@ describe('ExecutionPage', () => {
       );
     });
 
-    it('shows the sync modal before submitting when the appointment has an Inspection App link', async () => {
+    it('shows the sync modal before submitting when the appointment has an app in the Apps tab', async () => {
       const user = userEvent.setup();
-      mockAppointment({ jobDetails: { inspectionAppLink } });
+      mockAppointment({ apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -428,25 +568,36 @@ describe('ExecutionPage', () => {
       expect(screen.queryByTestId('past-time-confirm-modal')).not.toBeInTheDocument();
     });
 
-    it('cancels submission and guides the inspector when sync is declined', async () => {
+    it('completes the job and flags the report awaiting sync when sync is declined (#8)', async () => {
       const user = userEvent.setup();
-      mockAppointment({ jobDetails: { inspectionAppLink } });
+      const updateState = vi.fn();
+      mockUseLocalExecutionState.mockReturnValue({
+        state: finishingState,
+        updateState,
+        clearState: vi.fn(),
+        isRestored: true,
+      });
+      mockAppointment({ apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
       await user.click(screen.getByTestId('sync-confirm-no'));
 
+      // "No" no longer blocks: the modal closes, the job finishes AND the report is
+      // flagged awaiting sync.
       expect(screen.queryByTestId('sync-confirm-modal')).not.toBeInTheDocument();
-      expect(mockFinishMutateAsync).not.toHaveBeenCalled();
-      expect(mockShowInfo).toHaveBeenCalledWith(
-        'Sync the inspection in the Inspection App before completing.',
+      await waitFor(() => expect(mockFinishMutateAsync).toHaveBeenCalledOnce());
+      await waitFor(() =>
+        expect(updateState).toHaveBeenCalledWith(
+          expect.objectContaining({ phase: 'DONE', pendingSync: false, errorMessage: null }),
+        ),
       );
-      expect(screen.getByTestId('mock-submit-button')).toBeInTheDocument();
+      await waitFor(() => expect(mockDeclareReportSyncMutateAsync).toHaveBeenCalledWith('apt-1'));
     });
 
     it('chains sync confirmation into the past-time warning when the window has passed', async () => {
       const user = userEvent.setup();
-      mockAppointment({ scheduledDate: '2020-01-01', jobDetails: { inspectionAppLink } });
+      mockAppointment({ scheduledDate: '2020-01-01', apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -462,7 +613,7 @@ describe('ExecutionPage', () => {
 
     it('does not submit when the past-time warning is cancelled', async () => {
       const user = userEvent.setup();
-      mockAppointment({ scheduledDate: '2020-01-01', jobDetails: { inspectionAppLink } });
+      mockAppointment({ scheduledDate: '2020-01-01', apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -474,7 +625,7 @@ describe('ExecutionPage', () => {
       expect(screen.getByTestId('mock-submit-button')).toBeInTheDocument();
     });
 
-    it('shows the past-time warning directly when there is no Inspection App link', async () => {
+    it('shows the past-time warning directly when there is no app in the Apps tab', async () => {
       const user = userEvent.setup();
       mockAppointment({ scheduledDate: '2020-01-01' });
 

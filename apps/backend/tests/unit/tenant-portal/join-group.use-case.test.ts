@@ -4,7 +4,6 @@ import {
   type JoinGroupInput,
 } from '../../../src/modules/rental-tenant-portal/application/use-cases/join-group.use-case';
 import { AppointmentEntity } from '../../../src/modules/appointment/domain/appointment.entity';
-import { ConfirmationCycleNotFoundError } from '../../../src/modules/appointment/domain/confirmation-cycle.errors';
 import { ServiceGroupEntity } from '../../../src/modules/service-group/domain/service-group.entity';
 import {
   PortalAppointmentInactiveError,
@@ -426,6 +425,31 @@ describe('JoinGroupUseCase', () => {
     });
   });
 
+  describe('inspector-driven rejection (INSPECTOR_UNABLE, L-F03-01, D20)', () => {
+    it('refuses to rejoin and runs no transition or reservation', async () => {
+      appointmentRepo.findById.mockResolvedValue({
+        appointment: makeAppointment({ status: 'REJECTED', rejectionReasonCode: 'INSPECTOR_UNABLE' }),
+        contact: null,
+        restrictions: [],
+      });
+
+      await expect(useCase.execute(makeInput())).rejects.toThrow(PortalAppointmentInactiveError);
+      expect(statusTransition.executeInTransaction).not.toHaveBeenCalled();
+      expect(serviceGroupRepo.reservePortalWindow).not.toHaveBeenCalled();
+    });
+
+    it('still rejoins after a tenant decline (TENANT_DECLINED)', async () => {
+      appointmentRepo.findById.mockResolvedValue({
+        appointment: makeAppointment({ status: 'REJECTED', rejectionReasonCode: 'TENANT_DECLINED' }),
+        contact: null,
+        restrictions: [],
+      });
+
+      const result = await useCase.execute(makeInput());
+      expect(result.appointmentStatus).toBe('SCHEDULED');
+    });
+  });
+
   describe('atomicity', () => {
     it('runs the reservation, the counters and the hops in one transaction', async () => {
       // `order` is the shared recorder from beforeEach — the fake $transaction
@@ -640,13 +664,15 @@ describe('JoinGroupUseCase', () => {
       );
     });
 
-    it('does not fail the join when the cycle is missing', async () => {
-      cycleService.confirm.mockRejectedValue(new ConfirmationCycleNotFoundError());
+    it('does not fail the join for a pre-cycle appointment — confirm creates the cycle (O-11)', async () => {
+      // O-11: confirm() now CREATES a CONFIRMED cycle when none exists (no more
+      // ConfirmationCycleNotFoundError), so a pre-cycle group join just succeeds and
+      // nothing is logged — the confirmation is durable, not silently dropped.
+      cycleService.confirm.mockResolvedValue(undefined);
 
       const result = await useCase.execute(makeInput());
 
       expect(result.appointmentStatus).toBe('SCHEDULED');
-      // Expected for a pre-cycle appointment — not worth logging.
       expect(logger.error).not.toHaveBeenCalled();
     });
 

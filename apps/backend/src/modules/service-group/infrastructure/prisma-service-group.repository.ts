@@ -18,15 +18,17 @@ import type {
   PortalWindowReservation,
 } from '../domain/service-group.repository';
 import type { PropertyType, ServiceGroupStatus } from '@properfy/shared';
+import type { EarlyAccessParams, EarlyAccessGroupState } from '../domain/early-access';
 import {
   computeCentroid,
   isRentalTenantNotificationsEnabled,
   TERMINAL_APPOINTMENT_STATUSES,
 } from '@properfy/shared';
 import { phoneColumnSearchClauses } from '../../../shared/infrastructure/phone-search-clause';
-import { LINKABLE_GROUP_STATUSES, TERMINAL_GROUP_STATUSES } from '../domain/service-group.validator';
+import { ADDABLE_GROUP_STATUSES, LINKABLE_GROUP_STATUSES, TERMINAL_GROUP_STATUSES } from '../domain/service-group.validator';
 import { computeWindowAvailability } from '../domain/portal-slot-capacity';
 import { formatDate, startOfPlatformToday } from '../../../shared/domain/timezone-date';
+import { platformNowTimeHHmm, platformTodayDateStr } from '../domain/offer-availability';
 
 /** Same idiom as prisma-confirmation-cycle.repository.ts — the tx client is a narrowed PrismaClient. */
 type DbClient = PrismaClient | Prisma.TransactionClient;
@@ -662,6 +664,7 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
     pagination: PaginationParams,
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<MarketplaceOffer[]> {
     if (inspectorServiceTypes.length === 0) {
       return [];
@@ -676,6 +679,7 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
       inspectorBlockedClients,
       pagination.pageSize,
       offset,
+      earlyAccess,
     );
 
     if (eligibleIds.length === 0) return [];
@@ -753,39 +757,50 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     });
   }
 
+  /**
+   * "The offer is still open", in the **platform timezone** (Sydney), shared by the
+   * marketplace list/count/detail queries. `scheduled_date >= today` compares against
+   * Sydney's civil date (`${todayStr}::date`), NOT Postgres `CURRENT_DATE` (UTC) — the
+   * UTC compare listed yesterday's offers for the ~10 h each morning Sydney has rolled
+   * over but UTC has not (#22). The same-day guard also drops an offer whose time window
+   * has already ended (`time_slot_end < now`, Sydney). Both ends are zero-padded
+   * `HH:mm`, so a **string** comparison is chronological — no `::time` cast, which a
+   * malformed row (passing a loose regex but not a real time, e.g. `25:99`) would make
+   * fail query-wide. A `CASE` guarantees the strict-regex guard runs before the compare,
+   * and a malformed `time_window` fails **open** (`ELSE false`) so bad data never hides
+   * an offer.
+   */
+  private openOfferWindowSql(todayStr: string, nowTime: string): Prisma.Sql {
+    return Prisma.sql`sg.scheduled_date >= ${todayStr}::date
+        AND NOT (
+          sg.scheduled_date = ${todayStr}::date
+          AND CASE
+            WHEN sg.time_window ~ '^([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-4]):[0-5][0-9]$'
+              THEN split_part(sg.time_window, '-', 2) < ${nowTime}
+            ELSE false
+          END
+        )`;
+  }
+
   async countPublishedForInspector(
     inspectorId: string,
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<number> {
     if (inspectorServiceTypes.length === 0) {
       return 0;
     }
 
+    const todayStr = platformTodayDateStr();
+    const nowTime = platformNowTimeHHmm();
     const rows = await this.prisma.$queryRaw<[{ count: bigint }]>`
-      SELECT COUNT(DISTINCT sg.id) AS count
+      SELECT COUNT(*) AS count
       FROM service_groups sg
-      JOIN appointments a ON a.service_group_id = sg.id
-        AND a.deleted_at IS NULL
-      JOIN properties p ON p.id = a.property_id
-        AND p.deleted_at IS NULL
-        AND p.coordinates IS NOT NULL
-      -- Cross-tenant region match: region ownership is not a filter here; the
-      -- inspector->client denylist below is the isolation boundary.
-      JOIN service_regions sr ON sr.status = 'ACTIVE'
-        AND sr.geom IS NOT NULL
-        AND ST_Intersects(sr.geom, p.coordinates)
-      JOIN inspector_regions ir ON ir.region_id = sr.id
-        AND ir.inspector_id = ${inspectorId}
       WHERE sg.status = 'PUBLISHED'
-        AND sg.scheduled_date >= CURRENT_DATE
-        AND sg.service_type_id = ANY(${inspectorServiceTypes}::text[])
-        AND NOT EXISTS (
-          SELECT 1 FROM appointments ga
-          WHERE ga.service_group_id = sg.id
-            AND ga.deleted_at IS NULL
-            AND ga.tenant_id = ANY(${inspectorBlockedClients}::text[])
-        )
+        AND ${this.openOfferWindowSql(todayStr, nowTime)}
+        AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
+        ${this.earlyAccessExclusionSql(earlyAccess)}
     `;
 
     return Number(rows[0]?.count ?? 0);
@@ -796,37 +811,23 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     inspectorId: string,
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<MarketplaceOfferDetail | null> {
     if (inspectorServiceTypes.length === 0) {
       return null;
     }
 
-    // Verify the inspector is eligible for this specific group via spatial join
+    // Verify the inspector is eligible for this specific group
+    const todayStr = platformTodayDateStr();
+    const nowTime = platformNowTimeHHmm();
     const eligibleRows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT DISTINCT sg.id
+      SELECT sg.id
       FROM service_groups sg
-      JOIN appointments a ON a.service_group_id = sg.id
-        AND a.deleted_at IS NULL
-      JOIN properties p ON p.id = a.property_id
-        AND p.deleted_at IS NULL
-        AND p.coordinates IS NOT NULL
-      -- Cross-tenant region match: region ownership is not a filter here; the
-      -- inspector->client denylist below is the isolation boundary.
-      JOIN service_regions sr ON sr.status = 'ACTIVE'
-        AND sr.geom IS NOT NULL
-        AND ST_Intersects(sr.geom, p.coordinates)
-      JOIN inspector_regions ir ON ir.region_id = sr.id
-        AND ir.inspector_id = ${inspectorId}
       WHERE sg.id = ${groupId}
         AND sg.status = 'PUBLISHED'
-        AND sg.scheduled_date >= CURRENT_DATE
-        AND sg.service_type_id = ANY(${inspectorServiceTypes}::text[])
-        AND NOT EXISTS (
-          SELECT 1 FROM appointments ga
-          WHERE ga.service_group_id = sg.id
-            AND ga.deleted_at IS NULL
-            AND ga.tenant_id = ANY(${inspectorBlockedClients}::text[])
-        )
+        AND ${this.openOfferWindowSql(todayStr, nowTime)}
+        AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
+        ${this.earlyAccessExclusionSql(earlyAccess)}
     `;
 
     if (eligibleRows.length === 0) return null;
@@ -954,54 +955,175 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
     };
   }
 
-  /**
-   * Use PostGIS spatial join to find eligible service group IDs for the inspector.
-   * Region matching is cross-tenant: any ACTIVE region whose polygon contains the
-   * property matches, regardless of which agency owns it (region tenant_id is not
-   * a matching filter). Client isolation is enforced by the per-appointment
-   * inspector->client denylist (NOT EXISTS below), which gates every offer.
-   */
+  /** One page of open offers the inspector is eligible for (see `inspectorEligibilitySql`). */
   private async findEligibleGroupIds(
     inspectorId: string,
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
     limit: number,
     offset: number,
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<string[]> {
-    // GROUP BY (instead of SELECT DISTINCT) so ORDER BY can reference
-    // sg.scheduled_date — Postgres rejects "SELECT DISTINCT … ORDER BY <col not
-    // in select list>" with code 42P10. The id tiebreaker keeps pagination stable.
+    // The id tiebreaker keeps pagination stable. The early-access exclusion is in
+    // the WHERE so it is applied BEFORE LIMIT/OFFSET (a hidden group never consumes
+    // a page slot and the count stays in step with the list).
+    const todayStr = platformTodayDateStr();
+    const nowTime = platformNowTimeHHmm();
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT sg.id
       FROM service_groups sg
-      JOIN appointments a ON a.service_group_id = sg.id
-        AND a.deleted_at IS NULL
-      JOIN properties p ON p.id = a.property_id
-        AND p.deleted_at IS NULL
-        AND p.coordinates IS NOT NULL
-      -- Cross-tenant region match: region ownership is not a filter here; the
-      -- inspector->client denylist below is the isolation boundary.
-      JOIN service_regions sr ON sr.status = 'ACTIVE'
-        AND sr.geom IS NOT NULL
-        AND ST_Intersects(sr.geom, p.coordinates)
-      JOIN inspector_regions ir ON ir.region_id = sr.id
-        AND ir.inspector_id = ${inspectorId}
       WHERE sg.status = 'PUBLISHED'
-        AND sg.scheduled_date >= CURRENT_DATE
-        AND sg.service_type_id = ANY(${inspectorServiceTypes}::text[])
-        AND NOT EXISTS (
-          SELECT 1 FROM appointments ga
-          WHERE ga.service_group_id = sg.id
-            AND ga.deleted_at IS NULL
-            AND ga.tenant_id = ANY(${inspectorBlockedClients}::text[])
-        )
-      GROUP BY sg.id, sg.scheduled_date
+        AND ${this.openOfferWindowSql(todayStr, nowTime)}
+        AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
+        ${this.earlyAccessExclusionSql(earlyAccess)}
       ORDER BY sg.scheduled_date ASC, sg.id ASC
       LIMIT ${limit}
       OFFSET ${offset}
     `;
 
     return rows.map((r) => r.id);
+  }
+
+  async isGroupEligibleForInspector(
+    groupId: string,
+    inspectorId: string,
+    inspectorServiceTypes: string[],
+    inspectorBlockedClients: string[],
+  ): Promise<boolean> {
+    if (inspectorServiceTypes.length === 0) return false;
+
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT sg.id
+      FROM service_groups sg
+      WHERE sg.id = ${groupId}
+        AND ${this.inspectorEligibilitySql(inspectorId, inspectorServiceTypes, inspectorBlockedClients)}
+    `;
+    return rows.length > 0;
+  }
+
+  /**
+   * Single source of truth for "may this inspector take this group": a boolean
+   * SQL fragment over a `service_groups sg` alias, shared by the offer list,
+   * count, detail and accept paths. It holds only the inspector-specific rules;
+   * the offer window (status, date) stays with each caller so this composes with
+   * further per-inspector gates.
+   *
+   *  - region: some live appointment's property lies inside an ACTIVE region the
+   *    inspector is linked to. Region ownership (`service_regions.tenant_id`,
+   *    NULL for global regions) is NOT a filter — matching is cross-tenant;
+   *  - service type: the group's type is one the inspector serves;
+   *  - denylist: no live appointment belongs to a client the inspector is
+   *    blocked from. This, not region ownership, is the tenant isolation boundary.
+   */
+  private inspectorEligibilitySql(
+    inspectorId: string,
+    inspectorServiceTypes: string[],
+    inspectorBlockedClients: string[],
+  ): Prisma.Sql {
+    return Prisma.sql`(
+      sg.service_type_id = ANY(${inspectorServiceTypes}::text[])
+      AND EXISTS (
+        SELECT 1
+        FROM appointments a
+        JOIN properties p ON p.id = a.property_id
+          AND p.deleted_at IS NULL
+          AND p.coordinates IS NOT NULL
+        JOIN service_regions sr ON sr.status = 'ACTIVE'
+          AND sr.geom IS NOT NULL
+          AND ST_Intersects(sr.geom, p.coordinates)
+        JOIN inspector_regions ir ON ir.region_id = sr.id
+          AND ir.inspector_id = ${inspectorId}
+        WHERE a.service_group_id = sg.id
+          AND a.deleted_at IS NULL
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM appointments ga
+        WHERE ga.service_group_id = sg.id
+          AND ga.deleted_at IS NULL
+          AND ga.tenant_id = ANY(${inspectorBlockedClients}::text[])
+      )
+    )`;
+  }
+
+  /**
+   * Boolean SQL over a `service_groups sg` alias: whether at least one ACTIVE
+   * inspector who scored ≥ `minScore` in the latest snapshot (`latestSnapshotDate`)
+   * is **eligible for this group** — same region (`ST_Intersects`) / service type /
+   * denylist rules the offer list uses, evaluated for every candidate inspector.
+   * This is the "qualified-eligible exists" test (DV3). Shared by the read-path
+   * exclusion and the accept-path state query so they cannot diverge.
+   */
+  private qualifiedEligibleExistsSql(earlyAccess: EarlyAccessParams): Prisma.Sql {
+    return Prisma.sql`EXISTS (
+      SELECT 1
+      FROM inspector_reliability_snapshots rs
+      JOIN inspectors qi ON qi.id = rs.inspector_id
+        AND qi.status = 'ACTIVE' AND qi.deleted_at IS NULL
+      WHERE rs.snapshot_date = ${earlyAccess.latestSnapshotDate}::date
+        AND rs.status = 'SCORED'
+        AND rs.score >= ${earlyAccess.minScore}::numeric
+        AND qi.service_types_json @> jsonb_build_array(jsonb_build_object('serviceTypeId', sg.service_type_id))
+        AND EXISTS (
+          SELECT 1
+          FROM appointments qa
+          JOIN properties qp ON qp.id = qa.property_id
+            AND qp.deleted_at IS NULL
+            AND qp.coordinates IS NOT NULL
+          JOIN service_regions qsr ON qsr.status = 'ACTIVE'
+            AND qsr.geom IS NOT NULL
+            AND ST_Intersects(qsr.geom, qp.coordinates)
+          JOIN inspector_regions qir ON qir.region_id = qsr.id AND qir.inspector_id = qi.id
+          WHERE qa.service_group_id = sg.id AND qa.deleted_at IS NULL
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM appointments qb
+          WHERE qb.service_group_id = sg.id AND qb.deleted_at IS NULL
+            AND jsonb_exists(qi.blocked_clients_json, qb.tenant_id)
+        )
+    )`;
+  }
+
+  /**
+   * The `AND NOT ( … in-window … )` fragment appended to the marketplace
+   * eligibility WHERE for the list/count/detail paths. `Prisma.empty` when early
+   * access does not apply, so the query is byte-for-byte today's query. A group is
+   * excluded (hidden from an under-level inspector) only while it is recently
+   * published (after the cutoff and after activation), scheduled for D+2 or later,
+   * and has at least one qualified-eligible inspector.
+   */
+  private earlyAccessExclusionSql(earlyAccess: EarlyAccessParams | null): Prisma.Sql {
+    if (!earlyAccess) return Prisma.empty;
+    return Prisma.sql`
+      AND NOT (
+            sg.published_at IS NOT NULL
+        AND sg.published_at > ${earlyAccess.cutoffUtc}::timestamp
+        AND sg.published_at >= ${earlyAccess.enabledAtUtc}::timestamp
+        AND sg.scheduled_date >= ${earlyAccess.protectedFrom}::date
+        AND ${this.qualifiedEligibleExistsSql(earlyAccess)}
+      )`;
+  }
+
+  async findEarlyAccessStateForGroup(
+    groupId: string,
+    earlyAccess: EarlyAccessParams,
+  ): Promise<EarlyAccessGroupState | null> {
+    const rows = await this.prisma.$queryRaw<
+      { published_at: Date | null; scheduled_date: string; has_qualified_eligible: boolean }[]
+    >`
+      SELECT
+        sg.published_at AS published_at,
+        to_char(sg.scheduled_date, 'YYYY-MM-DD') AS scheduled_date,
+        ${this.qualifiedEligibleExistsSql(earlyAccess)} AS has_qualified_eligible
+      FROM service_groups sg
+      WHERE sg.id = ${groupId}
+    `;
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      publishedAt: row.published_at,
+      scheduledDate: row.scheduled_date,
+      hasQualifiedEligible: row.has_qualified_eligible === true,
+    };
   }
 
   async findStatusById(id: string, tx?: Prisma.TransactionClient): Promise<string | null> {
@@ -1543,5 +1665,155 @@ export class PrismaServiceGroupRepository implements IServiceGroupRepository {
         currentSize: Number(row.appt_count),
         serviceTypeName: row.service_type_name,
       }));
+  }
+
+  async findMoveTargetsForAppointments(params: {
+    serviceTypeId: string;
+    batchSize: number;
+    lowerBoundDate: string;
+    excludeGroupIds: string[];
+  }): Promise<Array<{
+    id: string;
+    groupNumber: number;
+    code: string;
+    status: string;
+    scheduledDate: Date;
+    timeWindow: string;
+    currentSize: number;
+    serviceTypeName: string | null;
+  }>> {
+    const capacity = 30;
+
+    type Row = {
+      id: string;
+      group_number: number;
+      status: string;
+      scheduled_date: Date;
+      time_window: string;
+      appt_count: bigint;
+      service_type_name: string | null;
+    };
+
+    // The appointments' current groups are never their own move target.
+    const excludeFilter =
+      params.excludeGroupIds.length > 0
+        ? Prisma.sql`AND sg.id NOT IN (${Prisma.join(params.excludeGroupIds)})`
+        : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<Row[]>`
+      SELECT
+        sg.id,
+        sg.group_number,
+        sg.status::text,
+        sg.scheduled_date,
+        sg.time_window,
+        sg.service_type_id,
+        COUNT(a.id) AS appt_count,
+        st.name AS service_type_name
+      FROM service_groups sg
+      LEFT JOIN appointments a ON a.service_group_id = sg.id AND a.deleted_at IS NULL
+      LEFT JOIN service_types st ON st.id = sg.service_type_id
+      WHERE sg.service_type_id = ${params.serviceTypeId}
+        AND sg.status IN ('DRAFT', 'PUBLISHED', 'ACCEPTED')
+        AND sg.scheduled_date >= ${params.lowerBoundDate}::date
+        ${excludeFilter}
+      GROUP BY sg.id, sg.group_number, sg.status, sg.scheduled_date, sg.time_window, sg.service_type_id, st.name
+      ORDER BY sg.scheduled_date ASC, sg.created_at ASC
+    `;
+
+    return rows
+      .filter((row) => Number(row.appt_count) + params.batchSize <= capacity)
+      .map((row) => ({
+        id: row.id,
+        groupNumber: row.group_number,
+        code: String(row.group_number),
+        status: row.status,
+        scheduledDate: row.scheduled_date,
+        timeWindow: row.time_window,
+        currentSize: Number(row.appt_count),
+        serviceTypeName: row.service_type_name,
+      }));
+  }
+
+  async moveAppointmentBetweenGroups(params: {
+    appointmentId: string;
+    fromGroupId: string;
+    toGroupId: string;
+    expectedTargetInspectorId: string | null;
+  }): Promise<'MOVED_SCHEDULED' | 'MOVED_AWAITING' | 'GROUP_CHANGED' | 'APPOINTMENT_CONFLICT'> {
+    const { appointmentId, fromGroupId, toGroupId, expectedTargetInspectorId } = params;
+    return this.prisma.$transaction(async (tx) => {
+      // Lock BOTH group rows so a concurrent accept / reject / reassign / move
+      // serializes behind us. Acquire the locks in a fixed (sorted) id order so two
+      // moves touching the same pair in opposite directions cannot deadlock.
+      const orderedIds = [fromGroupId, toGroupId].sort();
+      const locked: Record<string, { status: string; assignedInspectorId: string | null }> = {};
+      for (const id of orderedIds) {
+        const rows = await tx.$queryRaw<Array<{ status: string; assigned_inspector_id: string | null }>>`
+          SELECT status::text AS status, assigned_inspector_id
+            FROM service_groups
+           WHERE id = ${id}
+             FOR UPDATE
+        `;
+        const row = rows[0];
+        if (!row) return 'GROUP_CHANGED';
+        locked[id] = { status: row.status, assignedInspectorId: row.assigned_inspector_id };
+      }
+
+      const target = locked[toGroupId]!;
+      const source = locked[fromGroupId]!;
+      if (!ADDABLE_GROUP_STATUSES.has(target.status as ServiceGroupStatus)) return 'GROUP_CHANGED';
+
+      const targetAccepted = target.status === 'ACCEPTED';
+      if (targetAccepted && (!target.assignedInspectorId || target.assignedInspectorId !== expectedTargetInspectorId)) {
+        return 'GROUP_CHANGED';
+      }
+
+      // Lock the appointment too and re-assert it still lives in the source group and
+      // in a movable state (not soft-deleted, not terminal).
+      const apptRows = await tx.$queryRaw<Array<{ status: string; service_group_id: string | null }>>`
+        SELECT status::text AS status, service_group_id
+          FROM appointments
+         WHERE id = ${appointmentId} AND deleted_at IS NULL
+           FOR UPDATE
+      `;
+      const appt = apptRows[0];
+      if (!appt || appt.service_group_id !== fromGroupId) return 'APPOINTMENT_CONFLICT';
+      if (!['DRAFT', 'AWAITING_INSPECTOR', 'SCHEDULED'].includes(appt.status)) return 'APPOINTMENT_CONFLICT';
+
+      const wasScheduled = appt.status === 'SCHEDULED';
+      const sourceAccepted = source.status === 'ACCEPTED';
+
+      if (targetAccepted) {
+        await tx.$executeRaw`
+          UPDATE appointments
+             SET service_group_id = ${toGroupId},
+                 status = 'SCHEDULED'::"AppointmentStatus",
+                 inspector_id = ${expectedTargetInspectorId},
+                 updated_at = NOW()
+           WHERE id = ${appointmentId}
+        `;
+        await tx.$executeRaw`UPDATE service_groups SET confirmed_count = confirmed_count + 1 WHERE id = ${toGroupId}`;
+      } else {
+        await tx.$executeRaw`
+          UPDATE appointments
+             SET service_group_id = ${toGroupId},
+                 status = 'AWAITING_INSPECTOR'::"AppointmentStatus",
+                 inspector_id = NULL,
+                 updated_at = NOW()
+           WHERE id = ${appointmentId}
+        `;
+      }
+
+      // An ACCEPTED source counted this member in confirmed_count while it was
+      // scheduled under the source's inspector; releasing it decrements that.
+      if (wasScheduled && sourceAccepted) {
+        await tx.$executeRaw`
+          UPDATE service_groups SET confirmed_count = GREATEST(confirmed_count - 1, 0) WHERE id = ${fromGroupId}
+        `;
+      }
+
+      return targetAccepted ? 'MOVED_SCHEDULED' : 'MOVED_AWAITING';
+    });
   }
 }

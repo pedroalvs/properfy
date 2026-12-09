@@ -47,6 +47,7 @@ export function mapInspectorAppointmentDetail(
 
   return {
     id: detail.id,
+    propertyId: detail.propertyId,
     appointmentCode: detail.appointmentCode,
     propertyAddress: detail.propertyAddress,
     suburb: detail.suburb,
@@ -79,6 +80,10 @@ export function mapInspectorAppointmentDetail(
     isOverdue: detail.isOverdue ?? false,
     agencyName: detail.agencyName,
     apps: detail.apps ?? [],
+    geofence: detail.geofence,
+    lastFieldIssue: detail.lastFieldIssue ?? null,
+    publishedServiceStartAt: detail.publishedServiceStartAt ?? null,
+    reportSyncPending: detail.reportSyncPending ?? null,
   };
 }
 
@@ -101,6 +106,8 @@ export function mapInspectorScheduleMonthItem(item: InspectorScheduleMonthItem):
     keyRequired: item.keyRequired,
     meetingLocation: item.meetingLocation,
     restrictions: null,
+    // #2 presence-only badge flags, straight from the extended schedule contract.
+    alerts: item.alerts,
     propertyLatitude: null,
     propertyLongitude: null,
     notes: null,

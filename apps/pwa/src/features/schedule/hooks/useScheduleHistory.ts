@@ -25,6 +25,13 @@ export interface HistoryItem {
   suburb: string;
   serviceTypeName: string;
   flowType: ServiceTypeFlowType;
+  /** #2 presence-only alert flags (the range/history endpoint emits them too). */
+  alerts?: {
+    hasOpenIssue: boolean;
+    keyRequired: boolean;
+    hasKeyLocation: boolean;
+    hasRestrictions: boolean;
+  };
 }
 
 interface RawPaginatedResponse {

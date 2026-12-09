@@ -16,6 +16,12 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().optional(),
   ENABLE_JOB_QUEUE: z.enum(['true', 'false']).default('false'),
 
+  // Global per-IP request ceiling (@fastify/rate-limit). Default 200/min matches
+  // production and is never raised there. Load/stress runs set it high so a
+  // single-IP generator measures app capacity instead of the anti-abuse guard;
+  // the per-token heavy-endpoint buckets stay in force regardless.
+  RATE_LIMIT_GLOBAL_MAX: z.coerce.number().int().positive().default(200),
+
   // Optional JWT rotation
   JWT_PREVIOUS_PUBLIC_KEY: z.string().optional(),
   JWT_PREVIOUS_KEY_ID: z.string().optional(),
@@ -41,9 +47,6 @@ const envSchema = z.object({
 
   // Optional webhook signature secrets (skip validation when absent — dev mode)
   RESEND_WEBHOOK_SECRET: z.string().optional(),
-  // Fy agent outbound webhooks (env fallback; DB config via Integrations Hub wins)
-  FY_WEBHOOK_URL: z.string().optional(),
-  FY_WEBHOOK_SECRET: z.string().optional(),
 
   /** Comma-separated list of email addresses allowed as test-send recipients (FR-027a) */
   EMAIL_TEST_RECIPIENT_ALLOWLIST: z.string().optional(),
@@ -61,6 +64,14 @@ const envSchema = z.object({
 
   // Optional Mapbox
   MAPBOX_ACCESS_TOKEN: z.string().optional(),
+
+  // Day-plan routing provider kill switch (F04). 'stub' forces the haversine
+  // stub without stopping the publication job (L-F04-09).
+  DAY_PLAN_ROUTING_PROVIDER: z
+    .enum(['mapbox', 'stub'], {
+      errorMap: () => ({ message: "DAY_PLAN_ROUTING_PROVIDER must be 'mapbox' or 'stub'" }),
+    })
+    .default('mapbox'),
 
   // Optional TOTP encryption
   TOTP_ENCRYPTION_KEY: z.string().optional(),
@@ -106,6 +117,43 @@ const envSchema = z.object({
     .string()
     .regex(/^[a-z_][a-z0-9_]*$/, 'PGBOSS_SCHEMA must be a valid lowercase Postgres identifier')
     .optional(),
+
+  // Non-prod Supabase egress control: pg-boss polls each queue every
+  // `newJobCheckIntervalSeconds` (default 2s). With ~30 queues this constant
+  // 24/7 polling dominates egress on low-traffic DEV/STAGING, which raise it
+  // (e.g. 15). Unset ⇒ pg-boss keeps 2s (production stays responsive). The value
+  // is applied in queue.ts; validated here so a typo fails fast at boot.
+  PGBOSS_NEW_JOB_CHECK_INTERVAL_SECONDS: z.preprocess(
+    (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
+    z.coerce.number().int().min(1).optional(),
+  ),
+
+  // F02-1: Web Push (VAPID). Distinct keys per environment; absent ⇒ push disabled and
+  // critical inspector notices fall back to SMS (safe degradation).
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:|https:)/, 'VAPID_SUBJECT must start with mailto: or https:')
+    .optional(),
+
+  // F02-1 (L-F02-01): daily platform cap on INSPECTOR_NOTICE_SMS. Absent ⇒ 500;
+  // '' or 'none' ⇒ unlimited (null); otherwise a non-negative integer.
+  INSPECTOR_NOTICE_SMS_DAILY_CAP: z.preprocess(
+    (val) => {
+      if (val === undefined) return 500;
+      if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (trimmed === '' || trimmed.toLowerCase() === 'none') return null;
+        return Number(trimmed);
+      }
+      return val;
+    },
+    z.union([z.number().int().min(0), z.null()]),
+  ),
+
+  // F02-1 (L-F02-06): days after which SYSTEM notices are auto-archived.
+  INSPECTOR_NOTICE_SYSTEM_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -177,6 +225,9 @@ export function validateEnv(source: Record<string, string | undefined> = process
     }
     if (!result.data.MAPBOX_ACCESS_TOKEN) {
       console.warn('[env] MAPBOX_ACCESS_TOKEN not set; geocoding relies on Integrations Hub settings (stub service until configured)');
+    }
+    if (!result.data.VAPID_PUBLIC_KEY || !result.data.VAPID_PRIVATE_KEY || !result.data.VAPID_SUBJECT) {
+      console.warn('[env] VAPID keys not configured; web push disabled and critical inspector notices fall back to SMS');
     }
 
     for (const [key, value] of [

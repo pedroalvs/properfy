@@ -3,6 +3,7 @@ import type {
   AppointmentApp,
   AppointmentCustomField,
   AppointmentStatus,
+  GeofenceMode,
   InspectorContactChannel,
   InspectorTenantContact,
   PropertyType,
@@ -13,8 +14,31 @@ import type {
   inspectorScheduleMonthResponseSchema,
 } from '@properfy/shared';
 
+/** Geofence radius + mode the server applies at check-in (F03, TASK-F03-1). */
+export interface InspectorGeofence {
+  radiusMeters: number;
+  mode: GeofenceMode;
+}
+
+/**
+ * The requesting inspector's own last "Can't do this job" on this appointment
+ * (F03, L-F03-09). `reason` is a plain string (not the enum) so a future reason
+ * value from the server never breaks rendering.
+ */
+export interface InspectorLastFieldIssue {
+  reason: string;
+  note: string | null;
+  occurredAt: string;
+}
+
 export interface InspectorAppointment {
   id: string;
+  /**
+   * The property this appointment belongs to (detail endpoint only — the list
+   * payloads don't carry it). Used by the Files section (F10-3); optional because
+   * this type is shared by the detail and the schedule-list mappers.
+   */
+  propertyId?: string;
   appointmentCode: string;
   propertyAddress: string;
   suburb: string;
@@ -33,6 +57,18 @@ export interface InspectorAppointment {
   restrictions: string | null;
   /** Structured restrictions (detail endpoint only; empty elsewhere). */
   restrictionDetails?: AppointmentRestrictionDetail[];
+  /**
+   * Presence-only alert flags for the card badges (#2) — carried by the schedule
+   * list contract (`inspectorScheduleItemSchema.alerts`), mirroring the day-plan
+   * stop. Optional: the detail endpoint does not carry it, so a detail-mapped
+   * appointment has no alerts (the card simply shows no alert badges).
+   */
+  alerts?: {
+    hasOpenIssue: boolean;
+    keyRequired: boolean;
+    hasKeyLocation: boolean;
+    hasRestrictions: boolean;
+  };
   propertyLatitude: number | null;
   propertyLongitude: number | null;
   /** Property detail attributes (nullable — legacy properties have no values). */
@@ -52,6 +88,22 @@ export interface InspectorAppointment {
   agencyName?: string;
   /** App credentials linked to this appointment (live reference). */
   apps: AppointmentApp[];
+  /** Geofence radius + mode in force (F03); drives the check-in distance warning. */
+  geofence?: InspectorGeofence;
+  /** The inspector's own last "Can't do this job" on this appointment (F03, L-F03-09). */
+  lastFieldIssue?: InspectorLastFieldIssue | null;
+  /**
+   * Published-plan stop start (F04). Absent until F04 ships — the "Running late"
+   * reference then falls back to `timeSlotStart`. Read defensively (optional).
+   */
+  publishedServiceStartAt?: string | null;
+  /**
+   * External report "awaiting sync" marker (#8 Onda D, detail endpoint only).
+   * Set (with its declared-at instant) when the job finished with its external
+   * report not yet synced; `null`/absent otherwise. Drives the detail
+   * "Awaiting sync" banner + "Mark as synced" action.
+   */
+  reportSyncPending?: { declaredAt: string } | null;
 }
 
 export interface InspectorScheduleDayResponse {
@@ -101,6 +153,7 @@ export interface JobDetails {
 export interface InspectorAppointmentDetailResponse {
   data: {
     id: string;
+    propertyId: string;
     appointmentCode: string;
     status: AppointmentStatus;
     scheduledDate: string;
@@ -139,6 +192,10 @@ export interface InspectorAppointmentDetailResponse {
     agencyName?: string;
     apps?: AppointmentApp[];
     jobDetails?: JobDetails;
+    geofence?: InspectorGeofence;
+    lastFieldIssue?: InspectorLastFieldIssue | null;
+    publishedServiceStartAt?: string | null;
+    reportSyncPending?: { declaredAt: string } | null;
   };
 }
 

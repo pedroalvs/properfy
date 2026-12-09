@@ -48,6 +48,8 @@ export interface AppointmentFilters {
    * group's full membership (incl. CANCELLED/REJECTED) is returned.
    */
   serviceGroupId?: string;
+  /** F10 "With issues": only appointments that have a non-deleted property issue. */
+  withIssues?: boolean;
 }
 
 export interface PaginationParams {
@@ -154,6 +156,15 @@ export interface AppointmentListItem {
    * read an omission here as "this tenant offered no availability".
    */
   rentalTenantAvailableSlots?: AvailableSlotSchema[] | null;
+  /**
+   * Presence-only alert inputs for the inspector card badges (#2) — mirror the
+   * day-plan stop alerts. `findAll` is the producer (and `findVisibleForInspector`,
+   * which delegates to it). Optional only so the many test fixtures that build this
+   * type need not enumerate them — a missing value means false, never "unknown".
+   */
+  hasOpenIssue?: boolean;
+  hasKeyLocation?: boolean;
+  hasRestrictions?: boolean;
 }
 
 // `ContactFilters`, `ContactListItem`, and `ContactDetail` were retired
@@ -253,6 +264,14 @@ export interface IAppointmentRepository {
       pricingRuleSnapshotJson: Record<string, unknown> | null;
     }>,
     tx?: Prisma.TransactionClient,
+    /**
+     * Compare-and-swap guard. When provided, the write only matches a row whose
+     * current `status` equals this value; if none matches, the repository throws
+     * `AppointmentStatusChangedError` (409). Used by finish and can't-do, which
+     * pass `'SCHEDULED'` so a concurrent writer that changed the status loses
+     * cleanly. Omitted elsewhere — behaviour unchanged.
+     */
+    expectedStatus?: string,
   ): Promise<void>;
   saveContact(contact: AppointmentContactEntity): Promise<void>;
   /** Update snapshot fields on a specific junction row. Used by portal contact edits and legacy single-contact updates. */

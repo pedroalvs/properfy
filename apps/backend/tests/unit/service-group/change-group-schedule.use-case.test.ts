@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ChangeGroupScheduleUseCase } from '../../../src/modules/service-group/application/use-cases/change-group-schedule.use-case';
-import type { IServiceGroupRepository, ServiceGroupWithAppointments } from '../../../src/modules/service-group/domain/service-group.repository';
+import { SendGroupPortalLinksUseCase } from '../../../src/modules/service-group/application/use-cases/send-group-portal-links.use-case';
+import type { IServiceGroupRepository, ServiceGroupWithAppointments, GroupAppointmentConfirmationRow } from '../../../src/modules/service-group/domain/service-group.repository';
 import type { AuditService } from '../../../src/shared/infrastructure/audit';
 import { PLATFORM_TIMEZONE, todayInTzDateString, type AuthContext } from '@properfy/shared';
 import { ServiceGroupEntity } from '../../../src/modules/service-group/domain/service-group.entity';
@@ -84,6 +85,9 @@ function setup(options: { group?: ServiceGroupWithAppointments | null; cached?: 
   const sendGroupPortalLinks = { execute: vi.fn().mockResolvedValue({ results: [] }) };
   const confirmationCycleService = { realignActiveCycleSchedule: vi.fn().mockResolvedValue(undefined) };
   const onAdminRescheduleHandler = { execute: vi.fn().mockResolvedValue(undefined) };
+  const forceConfirmGroup = {
+    execute: vi.fn().mockResolvedValue({ groupId: 'group-1', confirmedCount: 0, skippedCount: 0 }),
+  };
   const eventBus = { emit: vi.fn() };
   const logger = { error: vi.fn() };
 
@@ -96,13 +100,14 @@ function setup(options: { group?: ServiceGroupWithAppointments | null; cached?: 
     sendGroupPortalLinks as never,
     confirmationCycleService as never,
     onAdminRescheduleHandler as never,
+    forceConfirmGroup as never,
     eventBus as never,
     logger,
   );
 
   return {
     useCase, serviceGroupRepo, appointmentRepo, auditService, idempotencyService,
-    sendGroupPortalLinks, confirmationCycleService, onAdminRescheduleHandler, eventBus, logger,
+    sendGroupPortalLinks, confirmationCycleService, onAdminRescheduleHandler, forceConfirmGroup, eventBus, logger,
   };
 }
 
@@ -320,6 +325,75 @@ describe('ChangeGroupScheduleUseCase', () => {
       );
     });
 
+    it('D3/O-19: RESEND by an OP with no agency reaches members of every agency through the real send', async () => {
+      // Red→green for Fatia 1: wire the REAL SendGroupPortalLinksUseCase so its
+      // tenant filter is actually exercised. Before the fix, the null-tenant OP's
+      // `r.tenantId === actor.tenantId` dropped every row and the resend sent
+      // NOTHING; after the fix it reaches both agencies' members.
+      const memberX = makeMember({ id: 'm-x', tenantId: 'tenant-1', rentalTenantConfirmationStatus: 'CONFIRMED', activeConfirmationCycleId: 'cyc-x' });
+      const memberY = makeMember({ id: 'm-y', tenantId: 'tenant-2', rentalTenantConfirmationStatus: 'CONFIRMED', activeConfirmationCycleId: 'cyc-y' });
+
+      const sendRow = (id: string, tenantId: string): GroupAppointmentConfirmationRow => ({
+        id,
+        appointmentNumber: 1,
+        tenantId,
+        status: 'AWAITING_INSPECTOR',
+        scheduledDate: new Date('2030-06-15'),
+        timeSlot: '09:00-12:00',
+        rentalTenantConfirmationStatus: 'PENDING',
+        activeCycle: null,
+        propertyCode: 'P-001',
+        propertyAddress: '1 Main St',
+        rentalTenantNotificationsEnabled: true,
+      });
+      const sendGroupRepo = {
+        findById: vi.fn().mockResolvedValue({ primaryTenantId: 'tenant-1' }),
+        findGroupAppointmentsWithConfirmation: vi.fn().mockResolvedValue([sendRow('m-x', 'tenant-1'), sendRow('m-y', 'tenant-2')]),
+        findGroupAppointmentWithConfirmation: vi.fn(),
+      };
+      const generatePortalToken = { execute: vi.fn().mockResolvedValue({ dispatched: true }) };
+      const sendAudit = { log: vi.fn() } as unknown as AuditService;
+      const realSend = new SendGroupPortalLinksUseCase(
+        sendGroupRepo as unknown as IServiceGroupRepository,
+        generatePortalToken as never,
+        { rotateOnDateChange: vi.fn() } as never,
+        { get: vi.fn(), getWithHash: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined) } as never,
+        sendAudit,
+        new AuthorizationService(sendAudit),
+      );
+
+      const auditService = { log: vi.fn() } as unknown as AuditService;
+      const serviceGroupRepo = {
+        findById: vi.fn().mockResolvedValue(makeGroupWith({}, [memberX, memberY])),
+        update: vi.fn().mockResolvedValue(undefined),
+      } as unknown as IServiceGroupRepository;
+      const useCase = new ChangeGroupScheduleUseCase(
+        serviceGroupRepo,
+        { update: vi.fn().mockResolvedValue(undefined) } as never,
+        auditService,
+        new AuthorizationService(auditService),
+        { get: vi.fn().mockResolvedValue(null), set: vi.fn().mockResolvedValue(undefined) } as never,
+        realSend,
+        { realignActiveCycleSchedule: vi.fn().mockResolvedValue(undefined) } as never,
+        { execute: vi.fn().mockResolvedValue(undefined) } as never,
+        { execute: vi.fn().mockResolvedValue({ groupId: 'group-1', confirmedCount: 0, skippedCount: 0 }) } as never,
+        { emit: vi.fn() } as never,
+        { error: vi.fn() },
+      );
+
+      await useCase.execute({
+        groupId: 'group-1',
+        scheduledDate: FAR_FUTURE_DATE,
+        confirmationStrategy: 'RESEND',
+        actor: makeActor({ role: 'OP', tenantId: null }),
+      });
+
+      // The OP (no agency) reaches both agencies' members — not an empty list.
+      expect(generatePortalToken.execute).toHaveBeenCalledTimes(2);
+      expect(generatePortalToken.execute).toHaveBeenCalledWith({ appointmentId: 'm-x', actor: expect.any(Object) });
+      expect(generatePortalToken.execute).toHaveBeenCalledWith({ appointmentId: 'm-y', actor: expect.any(Object) });
+    });
+
     it('NOTIFY_ONLY realigns the cycle and never resends the link', async () => {
       const { useCase, sendGroupPortalLinks, confirmationCycleService, onAdminRescheduleHandler } = setup({
         group: makeGroupWith({}, [confirmedMember]),
@@ -447,5 +521,54 @@ describe('ChangeGroupScheduleUseCase', () => {
       );
       expect(idempotencyService.set).toHaveBeenCalled();
     });
+  });
+});
+
+describe('ChangeGroupScheduleUseCase — FORCE_CONFIRM', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('force-confirms the group BEFORE moving it (atomic "confirm & move")', async () => {
+    const ctx = setup();
+    await ctx.useCase.execute({
+      groupId: 'group-1',
+      scheduledDate: FAR_FUTURE_DATE,
+      confirmationStrategy: 'FORCE_CONFIRM',
+      actor: makeActor(),
+    });
+
+    expect(ctx.forceConfirmGroup.execute).toHaveBeenCalledWith({ groupId: 'group-1', actor: expect.any(Object) });
+    expect(ctx.serviceGroupRepo.update).toHaveBeenCalled();
+    // Ordering is the safety guarantee: confirm must run before the move.
+    const confirmOrder = ctx.forceConfirmGroup.execute.mock.invocationCallOrder[0]!;
+    const moveOrder = (ctx.serviceGroupRepo.update as unknown as { mock: { invocationCallOrder: number[] } }).mock
+      .invocationCallOrder[0]!;
+    expect(confirmOrder).toBeLessThan(moveOrder);
+  });
+
+  it('does NOT move the group when the force-confirm fails (no "moved but unconfirmed" state)', async () => {
+    const ctx = setup();
+    ctx.forceConfirmGroup.execute.mockRejectedValueOnce(new Error('confirm failed'));
+
+    await expect(
+      ctx.useCase.execute({
+        groupId: 'group-1',
+        scheduledDate: FAR_FUTURE_DATE,
+        confirmationStrategy: 'FORCE_CONFIRM',
+        actor: makeActor(),
+      }),
+    ).rejects.toThrow('confirm failed');
+
+    expect(ctx.serviceGroupRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('does not force-confirm for a plain NOTIFY_ONLY change', async () => {
+    const ctx = setup();
+    await ctx.useCase.execute({
+      groupId: 'group-1',
+      scheduledDate: FAR_FUTURE_DATE,
+      confirmationStrategy: 'NOTIFY_ONLY',
+      actor: makeActor(),
+    });
+    expect(ctx.forceConfirmGroup.execute).not.toHaveBeenCalled();
   });
 });

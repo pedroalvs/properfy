@@ -9,19 +9,14 @@ import type { IPropertyRepository } from '../../domain/property.repository';
 import type { ITenantRepository } from '../../../tenant/domain/tenant.repository';
 import type { IBranchRepository } from '../../../tenant/domain/branch.repository';
 import type { AuthorizationService } from '../../../../shared/domain/authorization.service';
-import type { IGeocodingService } from '../../domain/geocoding.service';
+import type { IGeocodingService, GeocodingResult } from '../../domain/geocoding.service';
+import { classifyGeocodingResult } from '../../domain/geocoding.service';
+import { geocodeWithTimeout, GEOCODE_SYNC_TIMEOUT_MS } from '../services/geocode-with-timeout';
 import { PropertyEntity } from '../../domain/property.entity';
 import { PropertyCodeFormatter } from '../../domain/property-code.formatter';
-import { PropertyCodeConflictError, PropertyAddressConflictError, TenantInactiveError, BranchInactiveError } from '../../domain/property.errors';
+import { PropertyCodeConflictError, PropertyAddressConflictError, TenantInactiveError, BranchInactiveError, PropertyAddressNotVerifiedError } from '../../domain/property.errors';
 import { BranchNotFoundError, TenantNotFoundError } from '../../../tenant/domain/tenant.errors';
 import { sendJob } from '../../../../shared/infrastructure/queue';
-
-/**
- * Upper bound for the inline geocode at creation time. Mapbox typically answers
- * in well under a second; if it exceeds this we abandon the sync attempt, persist
- * the property as PENDING and let the async worker finish it (fallback path).
- */
-const DEFAULT_SYNC_GEOCODE_TIMEOUT_MS = 4000;
 
 /**
  * Attempts for the generate-number + insert cycle. `nextPropertyNumber` is
@@ -47,6 +42,9 @@ export interface CreatePropertyInput {
   furnished?: boolean;
   linenProvided?: boolean;
   rentAmount?: number;
+  /** Manual pin (V-1 / decision V2): both present → store MANUAL, skip address validation. */
+  latitude?: number | null;
+  longitude?: number | null;
   notes?: string;
   rulesJson?: Record<string, unknown>;
   actor: AuthContext;
@@ -88,35 +86,8 @@ export class CreatePropertyUseCase {
     private readonly authorizationService?: AuthorizationService,
     private readonly logger?: Logger,
     private readonly geocodingService?: IGeocodingService,
-    private readonly syncGeocodeTimeoutMs: number = DEFAULT_SYNC_GEOCODE_TIMEOUT_MS,
+    private readonly syncGeocodeTimeoutMs: number = GEOCODE_SYNC_TIMEOUT_MS,
   ) {}
-
-  /**
-   * Geocode within a bounded time. Resolves to coordinates (or null when the
-   * address has no match). Rejects on transient error OR timeout — the caller
-   * treats a rejection as "keep PENDING and finish via the async worker".
-   */
-  private async geocodeWithinTimeout(
-    address: string,
-  ): Promise<{ lat: number; lng: number } | null> {
-    const service = this.geocodingService!;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('sync geocode timed out')),
-        this.syncGeocodeTimeoutMs,
-      );
-    });
-    const lookup = service.geocode(address);
-    // If the timeout wins, the lookup promise may still settle later — handle its
-    // rejection so it never surfaces as an unhandled rejection.
-    lookup.catch(() => {});
-    try {
-      return await Promise.race([lookup, timeout]);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-  }
 
   async execute(input: CreatePropertyInput): Promise<CreatePropertyOutput> {
     const { actor } = input;
@@ -182,6 +153,15 @@ export class CreatePropertyUseCase {
     const now = new Date();
     const id = crypto.randomUUID();
 
+    // Manual pin (V-1 / decision V2): a complete coordinate pair is the rural
+    // escape — it wins, the address text is NOT geocoded/validated, and the
+    // property is stored MANUAL. An incomplete pair is ignored (treated as none).
+    const manualPin =
+      input.latitude !== undefined &&
+      input.latitude !== null &&
+      input.longitude !== undefined &&
+      input.longitude !== null;
+
     const buildProperty = (propertyNumber: number): PropertyEntity =>
       new PropertyEntity({
         id,
@@ -200,9 +180,9 @@ export class CreatePropertyUseCase {
         postcode: input.postcode,
         state: input.state,
         country: input.country,
-        lat: null,
-        lng: null,
-        geocodingStatus: 'PENDING',
+        lat: manualPin ? input.latitude! : null,
+        lng: manualPin ? input.longitude! : null,
+        geocodingStatus: manualPin ? 'MANUAL' : 'PENDING',
         privateAreaM2: input.privateAreaM2 ?? null,
         totalAreaM2: input.totalAreaM2 ?? null,
         furnished: input.furnished ?? null,
@@ -219,13 +199,31 @@ export class CreatePropertyUseCase {
     // attempts) so the property has coordinates the instant creation returns.
     // On timeout or transient error we keep PENDING and let the async worker
     // finish it. `undefined` = keep PENDING; null/coords = terminal outcome.
-    let geocodeOutcome: { lat: number; lng: number } | null | undefined;
-    if (this.geocodingService) {
+    let geocodeOutcome: GeocodingResult | null | undefined;
+    if (this.geocodingService && !manualPin) {
       try {
-        geocodeOutcome = await this.geocodeWithinTimeout(buildProperty(0).fullAddress);
+        // Permanent mode (default): only permanently geocoded coordinates may be
+        // stored. On timeout, account error or any transient error we keep PENDING
+        // and let the async worker finish it (the worker records the account error).
+        geocodeOutcome = await geocodeWithTimeout(this.geocodingService, buildProperty(0).fullAddress, {
+          timeoutMs: this.syncGeocodeTimeoutMs,
+        });
       } catch (err) {
         this.logger?.warn({ propertyId: id, err }, 'property.sync_geocode_failed_falling_back');
-        // property stays PENDING — async fallback below
+        // property stays PENDING — async fallback below (V4 "provider down")
+      }
+
+      // V-1: a definitive geocode that fails rule A is rejected on save — 422,
+      // nothing written. Only a timeout/transient error (undefined) falls through
+      // to PENDING. `null` = address not found; a result = classify it.
+      if (geocodeOutcome === null) {
+        throw new PropertyAddressNotVerifiedError('NOT_FOUND');
+      }
+      if (geocodeOutcome !== undefined) {
+        const decision = classifyGeocodingResult(geocodeOutcome, input.suburb, input.postcode);
+        if (!decision.accepted) {
+          throw new PropertyAddressNotVerifiedError(decision.reason);
+        }
       }
     }
 
@@ -236,7 +234,7 @@ export class CreatePropertyUseCase {
       const nextNumber = await this.propertyRepo.nextPropertyNumber(tenantId);
       const candidate = buildProperty(nextNumber);
       if (geocodeOutcome !== undefined) {
-        candidate.applyGeocodingResult(geocodeOutcome);
+        candidate.applyGeocodingResult(geocodeOutcome, { permanent: true });
       }
       try {
         await this.propertyRepo.save(candidate);

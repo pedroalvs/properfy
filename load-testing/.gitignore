@@ -1,0 +1,16 @@
+# Minted access tokens for simulated users — credentials, never commit.
+tokens.json
+tokens.csv
+# Generated Postman environment holding real tokens (template is committed).
+postman/properfy.local.postman_environment.json
+# k6 / postman run outputs
+results/
+*.summary.json
+# Docker stack env files — hold JWT signing keys + encryption keys, never commit.
+docker/.env.app
+docker/.env.host
+docker/*.pem
+
+# login/write test inputs (derived from the seeded DB)
+creds-emails.json
+draft-ids.json

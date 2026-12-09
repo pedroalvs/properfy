@@ -20,11 +20,14 @@ export { validateNewSchedule, validateEditedSchedule, type DateValidationResult 
 export { formatInvoiceNumber, INVOICE_NUMBER_PREFIX } from './format-invoice-number';
 export {
   formatCivilDate,
+  formatCivilDayLabel,
   formatWallTime,
   formatWallTimeRange,
   formatWallTimeWindow,
   formatInstantDate,
   formatInstantDateTime,
+  formatInstantTime,
+  formatShortDayLabel,
 } from './format-display-date';
 export {
   DATE_PLACEHOLDER,
@@ -102,6 +105,10 @@ export {
   LEGACY_EMAIL_SENDING_SETTING_KEY,
   TENANT_NOTIFICATIONS_BLOCKED_CODE,
 } from './rental-tenant-notifications';
+export {
+  isTenantEtaNoticesEnabled,
+  TENANT_ETA_NOTICES_SETTING_KEY,
+} from './tenant-eta-notices';
 export { formatReasonCodeLabel } from './reason-code-label';
 export {
   suppressesOccupantNotifications,

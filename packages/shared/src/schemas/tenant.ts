@@ -36,6 +36,9 @@ export const tenantSettingsSchema = z.object({
   // (escalation, cancellation copy, report-ready, password reset) is unaffected.
   // Default true (back-compat).
   rentalTenantNotificationsEnabled: z.boolean().default(true),
+  // Only the arrival-time notices (TENANT_ETA_*, F06). Ignored when
+  // rentalTenantNotificationsEnabled is false. Default true (absent = on).
+  tenantEtaNoticesEnabled: z.boolean().default(true),
 
   // Branding
   logoUrl: z.string().url().optional(),
@@ -45,10 +48,6 @@ export const tenantSettingsSchema = z.object({
   allowClientCancellation: z.boolean().default(true),
   allowClientRescheduling: z.boolean().default(true),
   allowClientUserManagement: z.boolean().default(false),
-
-  // Inspector offer config
-  priorityOfferHours: z.number().int().min(1).max(168).default(24),
-  inspectorOfferRadiusKm: z.number().min(0).default(2),
 
   // CL_USER granular permissions
   clUserPermissions: z.array(z.enum([
@@ -82,10 +81,18 @@ export const tenantSettingsSchema = z.object({
   notificationDailyCapEmail: z.number().int().min(0).default(500),
   notificationDailyCapSms: z.number().int().min(0).default(100),
 
+  // F00 — default period window on /map: today .. today+N (civil days, agency timezone).
+  // No `.default()`: 14 is the platform fallback (MAP_WINDOW_DAYS_DEFAULT), applied at read
+  // time, so parsing existing settings never injects the key.
+  mapWindowDays: z.number().int().min(1).max(90).optional(),
+
   // Freeform escape hatch
   customFields: z.record(z.unknown()).optional(),
 }).passthrough();
 export type TenantSettingsInput = z.infer<typeof tenantSettingsSchema>;
+
+/** Platform default for `mapWindowDays` when an agency has not set one (F00). */
+export const MAP_WINDOW_DAYS_DEFAULT = 14;
 
 /**
  * Cross-field validation for billing settings.

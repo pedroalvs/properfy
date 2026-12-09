@@ -38,7 +38,7 @@ export function Segmented<T extends string>({
             aria-selected={isActive}
             onClick={() => onChange(option.id)}
             className={cn(
-              'flex h-10 flex-1 items-center justify-center rounded-[9px] text-sm font-bold transition-colors',
+              'flex h-11 flex-1 items-center justify-center rounded-[9px] text-sm font-bold transition-colors',
               isActive
                 ? 'bg-card text-foreground shadow-sm'
                 : 'text-muted-foreground hover:text-foreground',

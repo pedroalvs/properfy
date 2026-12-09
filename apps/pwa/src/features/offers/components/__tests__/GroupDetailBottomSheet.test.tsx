@@ -32,8 +32,6 @@ const mockDetail: MarketplaceOfferDetail = {
   groupSize: 2,
   scheduledDate: '2026-06-01',
   timeWindow: '08:00-13:00',
-  priorityMode: 'STANDARD',
-  priorityExpiresAt: null,
   suburbs: ['Bondi', 'Manly'],
   payoutEstimate: 300,
   appointmentCount: 2,
@@ -238,10 +236,11 @@ describe('GroupDetailBottomSheet', () => {
     expect(times).toEqual(['8:00 am – 9:00 am', '11:30 am – 12:30 pm']);
   });
 
-  it('renders the group date formatted, not the raw ISO string', () => {
+  it('renders the group date as a civil day label, not the raw ISO string', () => {
     mockUseDetail.mockReturnValue({ data: { ...mockDetail, scheduledDate: '2026-07-10T00:00:00.000Z' }, isLoading: false, isError: false } as ReturnType<typeof useMarketplaceOfferDetail>);
     render(<GroupDetailBottomSheet groupId={GROUP_ID} onClose={onClose} />);
-    expect(screen.getByText('10/07/2026')).toBeInTheDocument();
+    // Offers share the Schedule/Today day-label format (#24), not dd/mm/yyyy.
+    expect(screen.getByText('Fri 10 Jul')).toBeInTheDocument();
     expect(screen.queryByText(/00:00:00/)).toBeNull();
   });
 

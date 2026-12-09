@@ -1,4 +1,5 @@
-import type { AvailableSlot } from '@properfy/shared';
+import { formatCivilDate, type AvailableSlot } from '@properfy/shared';
+import type { IPortalInspectorNoticePublisher } from '../../domain/portal-inspector-notice.publisher';
 import type { IRentalTenantPortalActivityRepository } from '../../domain/rental-tenant-portal-activity.repository';
 import type { IRentalTenantPortalTokenRepository } from '../../domain/rental-tenant-portal-token.repository';
 import type { IAppointmentRepository } from '../../../appointment/domain/appointment.repository';
@@ -9,7 +10,6 @@ import { RentalTenantPortalActivityEntity } from '../../domain/rental-tenant-por
 import { AppointmentRestrictionEntity } from '../../../appointment/domain/appointment-restriction.entity';
 import type { AppointmentEntity } from '../../../appointment/domain/appointment.entity';
 import type { ConfirmationCycleService } from '../../../appointment/application/services/confirmation-cycle.service';
-import { ConfirmationCycleNotFoundError } from '../../../appointment/domain/confirmation-cycle.errors';
 import type { Logger } from '../../../../shared/infrastructure/logger';
 import {
   PortalActionBlockedError,
@@ -47,6 +47,8 @@ export class ConfirmAppointmentUseCase {
     private readonly tokenRepo?: IRentalTenantPortalTokenRepository,
     private readonly cycleService?: ConfirmationCycleService,
     private readonly logger?: Logger,
+    /** Optional (C7 #35). When wired, pushes a TENANT_CONFIRMED notice to the assigned inspector. */
+    private readonly inspectorNotifier?: IPortalInspectorNoticePublisher,
   ) {}
 
   async execute(input: ConfirmAppointmentInput) {
@@ -187,17 +189,10 @@ export class ConfirmAppointmentUseCase {
 
     // 6. Update appointment confirmation status via cycle service (if wired)
     if (this.cycleService) {
-      try {
-        await this.cycleService.confirm(input.appointmentId, appointment.tenantId, 'RENTAL_TENANT_PORTAL', input.tokenId ?? null);
-      } catch (error) {
-        // Only a missing cycle (pre-feature appointment) is a fallback case. A
-        // terminal-cycle violation or a transient DB error must propagate, not
-        // be silently converted into a successful CONFIRMED write.
-        if (!(error instanceof ConfirmationCycleNotFoundError)) throw error;
-        await this.appointmentRepo.update(input.appointmentId, appointment.tenantId, {
-          rentalTenantConfirmationStatus: 'CONFIRMED',
-        });
-      }
+      // O-11: `confirm` now CREATES a CONFIRMED cycle when none exists, so the
+      // "no cycle → denorm-only" fallback is gone. Terminal-cycle and DB errors
+      // propagate (they never were a fallback case).
+      await this.cycleService.confirm(input.appointmentId, appointment.tenantId, 'RENTAL_TENANT_PORTAL', input.tokenId ?? null);
       if (input.rentalTenantNote !== undefined) {
         await this.appointmentRepo.update(input.appointmentId, appointment.tenantId, {
           rentalTenantNote: input.rentalTenantNote,
@@ -290,6 +285,34 @@ export class ConfirmAppointmentUseCase {
         },
         occurredAt: new Date(),
       });
+    }
+
+    // 12. C7 #35 — push notice to the assigned inspector that the rental tenant
+    // confirmed, so the job's confirmation reaches them (in-app Announcement + Web
+    // Push; non-critical, never SMS). Only when a job is assigned — an
+    // AWAITING_INSPECTOR appointment has no inspector to notify yet. The job stays
+    // SCHEDULED, so the notice deep-links to the service on the inspector's schedule.
+    // Best-effort and idempotent by dedupeKey: a notice failure must never fail the
+    // confirmation (already committed above). Lock-screen-safe body (no tenant PII).
+    if (this.inspectorNotifier && appointment.inspectorId) {
+      try {
+        const dateLabel = formatCivilDate(appointment.scheduledDate);
+        await this.inspectorNotifier.execute({
+          type: 'TENANT_CONFIRMED',
+          inspectorIds: [appointment.inspectorId],
+          title: 'Tenant confirmed an inspection',
+          body: dateLabel
+            ? `The rental tenant confirmed an inspection scheduled for ${dateLabel}. Tap to view the job.`
+            : `The rental tenant confirmed an inspection on your schedule. Tap to view the job.`,
+          dedupeKey: `portal-confirmed:${input.appointmentId}:${input.tokenId}`,
+          targetPath: `/schedule/${input.appointmentId}`,
+        });
+      } catch (err) {
+        this.logger?.error(
+          { err, appointmentId: input.appointmentId },
+          'Failed to notify inspector of a rental-tenant confirmation',
+        );
+      }
     }
   }
 }

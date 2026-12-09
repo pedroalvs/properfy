@@ -31,6 +31,17 @@ vi.mock('@/lib/auth-storage', () => ({
   },
 }));
 
+// The reschedule modal reads usePermissions (force-confirm capability). This page
+// test renders it for real without an AuthProvider, so stub the hook.
+vi.mock('@/hooks/usePermissions', () => ({
+  usePermissions: () => ({
+    role: 'OP',
+    hasRole: () => true,
+    canPerform: () => true,
+    hasClUserFlag: () => true,
+  }),
+}));
+
 // Not mocked: the formatters are pure and deterministic (no locale or runtime
 // timezone dependence), so exercising the real ones gives genuine coverage of
 // what the user sees rather than an identity pass-through.
@@ -539,15 +550,15 @@ describe('ServiceGroupDetailPage', () => {
     expect(screen.getByText('Failed to load service group details')).toBeInTheDocument();
   });
 
-  it('renders go back button', () => {
+  it('renders exactly one header Back button in the loaded state', () => {
     renderPage();
-    expect(screen.getByLabelText('Go back')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Back' })).toHaveLength(1);
   });
 
   it('falls back to the service-groups list when back is clicked with no in-app history', () => {
     // Opened in a new tab (window.open _blank) from the map → no history to pop.
     renderPage();
-    fireEvent.click(screen.getByLabelText('Go back'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByText('list page')).toBeInTheDocument();
   });
 

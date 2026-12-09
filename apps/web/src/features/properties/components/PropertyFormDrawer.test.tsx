@@ -1,10 +1,25 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SnackbarProvider } from '@/hooks/useSnackbar';
 
 vi.mock('@properfy/shared', () => ({
   PropertyType: { APARTMENT: 'APARTMENT', HOUSE: 'HOUSE' },
+  ADDRESS_LEGACY_UNVERIFIED_MESSAGE:
+    "This address couldn't be located. Update it or set the location manually.",
+  ADDRESS_CHECK_DEFERRED_MESSAGE:
+    "We couldn't check this address right now; it will be checked again shortly.",
+  ADDRESS_NOT_VERIFIED_MESSAGES: {
+    NOT_FOUND: { field: "We couldn't find this address.", support: 'Check the street, number, suburb and postcode.' },
+    COARSE_RESULT: {
+      field: 'We could only locate the area, not the exact address.',
+      support: 'Add the street number, or correct the street name.',
+    },
+    LOW_RELEVANCE: {
+      field: "This address doesn't match a known address closely enough.",
+      support: 'Check the street, number, suburb and postcode.',
+    },
+  },
 }));
 vi.mock('@/config/env', () => ({ env: { apiBaseUrl: 'http://localhost:3000' } }));
 vi.mock('@/services/api', () => ({
@@ -72,6 +87,7 @@ const MOCK_PROPERTY = {
   id: 'prop-01', propertyCode: 'P-001', type: 'HOUSE', tenantId: 'tenant-9', branchId: 'branch-1',
   street: 'Rua das Flores, 123', addressLine2: 'Apt 4', suburb: 'Centro',
   postcode: '01000-000', state: 'SP', country: 'BR', notes: 'Some notes',
+  geocodingStatus: 'SUCCESS', latitude: -33.8, longitude: 151.2,
 };
 
 /** Lets a test hold the property detail in flight, as it is on the first
@@ -128,6 +144,37 @@ describe('PropertyFormDrawer', () => {
     propertyDetailPending = false;
     mockSave.mockResolvedValue({ success: true });
     mockValidate.mockReturnValue({});
+    // Reset the shared property fixture (tests mutate geocodingStatus).
+    MOCK_PROPERTY.geocodingStatus = 'SUCCESS';
+  });
+
+  describe('V-1 address verification', () => {
+    it('shows the non-blocking legacy warning when editing a FAILED record', () => {
+      MOCK_PROPERTY.geocodingStatus = 'FAILED';
+      renderDrawer({ propertyId: 'prop-01' });
+      expect(
+        screen.getByText("This address couldn't be located. Update it or set the location manually."),
+      ).toBeInTheDocument();
+    });
+
+    it('saves normally when only Notes change on a FAILED record (address unchanged)', async () => {
+      MOCK_PROPERTY.geocodingStatus = 'FAILED';
+      renderDrawer({ propertyId: 'prop-01' });
+      fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'edited note' } });
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => expect(mockSave).toHaveBeenCalled());
+    });
+
+    it('marks the address fields and shows the reason block on a 422 (COARSE_RESULT)', async () => {
+      mockSave.mockResolvedValue({ success: false, addressNotVerified: 'COARSE_RESULT' });
+      renderDrawer({ propertyId: 'prop-01' });
+      fireEvent.change(screen.getByLabelText('Street'), { target: { value: 'Old Coach Rd' } });
+      fireEvent.click(screen.getByText('Save'));
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('We could only locate the area, not the exact address.');
+      });
+      expect(screen.getByLabelText('Street')).toHaveAttribute('aria-invalid', 'true');
+    });
   });
 
   it('renders create mode with correct title, form sections, and cancel calls onClose', () => {
@@ -210,6 +257,21 @@ describe('PropertyFormDrawer', () => {
     expect(resolvedCall?.[3]).toMatchObject({ tenantId: 'tenant-9' });
     expect(resolvedCall?.[4]).toMatchObject({ enabled: true });
     expect(screen.getByLabelText('Branch')).toHaveTextContent('City Office');
+  });
+
+  it('passes the initial values and geocoding status to save on edit (coordinate diff wiring, X02-1)', () => {
+    renderDrawer({ propertyId: 'prop-01' });
+    fireEvent.click(screen.getByText('Save'));
+
+    expect(mockSave).toHaveBeenCalledWith(
+      expect.objectContaining({ latitude: '-33.8', longitude: '151.2' }),
+      'prop-01',
+      undefined,
+      expect.objectContaining({
+        geocodingStatus: 'SUCCESS',
+        initial: expect.objectContaining({ latitude: '-33.8', longitude: '151.2' }),
+      }),
+    );
   });
 
   it('renders backend VALIDATION_ERROR details inline on the matching field', async () => {

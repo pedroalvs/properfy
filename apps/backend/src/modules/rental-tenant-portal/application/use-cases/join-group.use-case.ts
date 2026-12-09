@@ -10,9 +10,8 @@ import { RentalTenantPortalActivityEntity } from '../../domain/rental-tenant-por
 import type { AppointmentEntity } from '../../../appointment/domain/appointment.entity';
 import type { ServiceGroupEntity } from '../../../service-group/domain/service-group.entity';
 import { computeWindowAvailability } from '../../../service-group/domain/portal-slot-capacity';
-import { isPortalDeadStatus } from '../../domain/portal-statuses';
+import { isPortalChangeTimeBlocked } from '../../domain/portal-statuses';
 import { runInTransaction, type TransactionalResult } from '../../../../shared/application/unit-of-work';
-import { ConfirmationCycleNotFoundError } from '../../../appointment/domain/confirmation-cycle.errors';
 import type { Logger } from '../../../../shared/infrastructure/logger';
 import {
   PortalAppointmentInactiveError,
@@ -117,7 +116,10 @@ export class JoinGroupUseCase {
     if (!apptResult) throw new PortalGroupNotFoundError();
     const { appointment } = apptResult;
 
-    if (isPortalDeadStatus(appointment.status)) {
+    if (isPortalChangeTimeBlocked(appointment)) {
+      // Change-time is blocked not only for dead statuses but also for an
+      // inspector-driven rejection (INSPECTOR_UNABLE): re-offering that job is the
+      // operation's call, not the tenant's (L-F03-01, D20).
       throw new PortalAppointmentInactiveError();
     }
 
@@ -225,7 +227,7 @@ export class JoinGroupUseCase {
     // Both gates that used to make this race fail closed were opened on purpose
     // by the auto-reject work, so this read is what replaces them.
     const freshResult = await this.appointmentRepo.findById(input.appointmentId, null);
-    if (!freshResult || isPortalDeadStatus(freshResult.appointment.status)) {
+    if (!freshResult || isPortalChangeTimeBlocked(freshResult.appointment)) {
       // No silent fallback to the pre-claim entity: a vanished appointment means
       // the read this whole flow validated against is gone, and proceeding on it
       // would reserve a window for a row that may no longer exist. The DB gate in
@@ -283,7 +285,7 @@ export class JoinGroupUseCase {
 
     try {
       const fresh = await this.appointmentRepo.findById(input.appointmentId, null);
-      if (!fresh || isPortalDeadStatus(fresh.appointment.status)) {
+      if (!fresh || isPortalChangeTimeBlocked(fresh.appointment)) {
         throw new PortalAppointmentInactiveError();
       }
       // Re-checked against the fresh row: an operator may have moved it out of
@@ -340,16 +342,15 @@ export class JoinGroupUseCase {
         input.tokenId,
       );
     } catch (err) {
-      // Only "there is no cycle" is expected here. Everything else (a DB failure
-      // mid-confirm) leaves the cycle pinned to the old date and status while the
-      // appointment column reads CONFIRMED, which later portal-link decisions
-      // read — a divergence that must not be silent.
-      if (!(err instanceof ConfirmationCycleNotFoundError)) {
-        this.logger?.error(
-          { err, appointmentId: input.appointmentId, groupId: group.id },
-          'Confirmation cycle not realigned after a portal group join; cycle and appointment status may diverge',
-        );
-      }
+      // O-11: `confirm` now CREATES a CONFIRMED cycle when none exists, so "there is
+      // no cycle" no longer happens here. Any error that reaches this point is a real
+      // failure (e.g. a DB error) that leaves the cycle and the appointment's
+      // CONFIRMED column diverged — which later portal-link decisions read — so it
+      // must be logged loudly, never swallowed.
+      this.logger?.error(
+        { err, appointmentId: input.appointmentId, groupId: group.id },
+        'Confirmation cycle not realigned after a portal group join; cycle and appointment status may diverge',
+      );
     }
   }
 

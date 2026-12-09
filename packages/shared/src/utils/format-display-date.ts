@@ -64,6 +64,7 @@ const WALL_TIME_RE = /^(\d{1,2}):(\d{2})(?::\d{2})?$/;
  */
 const civilPartsFormatters = new Map<string, Intl.DateTimeFormat>();
 const wallTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+const shortDayLabelFormatters = new Map<string, Intl.DateTimeFormat>();
 
 /**
  * Builds a formatter, falling back to `PLATFORM_TIMEZONE` if the zone is not a
@@ -99,6 +100,42 @@ function civilPartsFormatter(timeZone: string): Intl.DateTimeFormat {
   }
   return formatter;
 }
+
+function shortDayLabelFormatter(timeZone: string): Intl.DateTimeFormat {
+  let formatter = shortDayLabelFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = buildFormatter(
+      timeZone,
+      { weekday: 'short', day: 'numeric', month: 'short' },
+      'en-AU',
+    );
+    shortDayLabelFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+/**
+ * Fixed English short weekday/month names for the `Mon 21 Dec` civil-date label.
+ * A civil date has no timezone, so the parts are read straight from the date's
+ * UTC components and these arrays — never from `Intl`, whose short-month token
+ * differs between ICU/Node builds (`'Jul'` vs `'Jul.'`) and broke the label
+ * under the CI Node version.
+ */
+const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
 
 function wallTimeFormatter(timeZone: string): Intl.DateTimeFormat {
   let formatter = wallTimeFormatters.get(timeZone);
@@ -168,6 +205,49 @@ export function formatCivilDate(value: string | Date | null | undefined): string
   if (!isValidYmd(Number(year), Number(month), Number(day))) return value;
 
   return `${day}/${month}/${year}`;
+}
+
+/**
+ * Formats a **civil date** (a calendar day) as a short day label `Mon 21 Dec`
+ * (weekday, day, month — single spaces, no comma). Never applies a timezone, so
+ * the result is identical for every agency and a civil date is never shifted
+ * across a day boundary.
+ *
+ * This is the civil-date sibling of {@link formatShortDayLabel}, which takes an
+ * **instant** and would shift a `YYYY-MM-DD` by the UTC offset. Use this for
+ * `scheduledDate`-style calendar days; use `formatShortDayLabel` for instants.
+ *
+ * Accepts the `YYYY-MM-DD` wire shape or a `Date` from a Prisma `@db.Date`
+ * column (UTC-midnight anchored). Assembled from fixed English weekday/month
+ * arrays (not `Intl`), so it is byte-identical across ICU / Node versions.
+ * Nullish/empty input yields `''`; unparseable or calendar-invalid input is
+ * returned unchanged.
+ */
+export function formatCivilDayLabel(value: string | Date | null | undefined): string {
+  if (value == null || value === '') return '';
+
+  let year: number;
+  let month: number;
+  let day: number;
+
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return '';
+    // @db.Date is UTC-midnight anchored, so UTC components ARE the civil date.
+    year = value.getUTCFullYear();
+    month = value.getUTCMonth() + 1;
+    day = value.getUTCDate();
+  } else {
+    const match = CIVIL_DATE_RE.exec(value);
+    if (!match) return value;
+    const [, y = '', m = '', d = ''] = match;
+    year = Number(y);
+    month = Number(m);
+    day = Number(d);
+    if (!isValidYmd(year, month, day)) return value;
+  }
+
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return `${SHORT_WEEKDAYS[date.getUTCDay()]} ${day} ${SHORT_MONTHS[month - 1]}`;
 }
 
 /**
@@ -268,6 +348,30 @@ export function formatInstantDate(
 }
 
 /**
+ * Formats the calendar day an **instant** falls on, in `timeZone`, as a short
+ * day label `Thu 5 Nov` (weekday, day, month — single spaces, no comma).
+ *
+ * The label is assembled from `formatToParts`, so it is **stable across ICU /
+ * Node versions**: the default `Intl` short-date pattern inserts a locale
+ * separator that differs between builds (`'Thu, 5 Nov'` on one, `'Thu 5 Nov'`
+ * on another), which would make any hard-coded assertion — and any lock-screen
+ * notice body embedding the label — version-dependent. Used by the day-plan
+ * `ROUTE_PUBLISHED` / `ROUTE_CHANGED` notices.
+ */
+export function formatShortDayLabel(
+  value: string | Date | null | undefined,
+  timeZone: string = PLATFORM_TIMEZONE,
+): string {
+  if (value == null || value === '') return '';
+
+  const date = toInstant(value);
+  if (!date) return value instanceof Date ? '' : value;
+
+  const parts = partsOf(shortDayLabelFormatter(timeZone), date);
+  return `${parts.weekday} ${parts.day} ${parts.month}`;
+}
+
+/**
  * Formats an **instant** as `28/07/2026, 2:12 pm` in `timeZone`.
  *
  * @see formatInstantDate for the zoned-input requirement.
@@ -289,4 +393,32 @@ export function formatInstantDateTime(
   const wallTime = `${hour}:${timeParts.minute ?? '00'}`;
 
   return `${dateParts.day}/${dateParts.month}/${dateParts.year}, ${formatWallTime(wallTime)}`;
+}
+
+/**
+ * Formats the wall time an **instant** falls on, in `timeZone`, as `8:10 am`.
+ *
+ * Used by the PWA day plan to render a stop's `eta`/`serviceStartAt` (per-stop
+ * `stop.timezone`) and the plan's `finishEta` (`plan.timezone`). There is no
+ * civil-date variant of this: callers that need the day use `formatInstantDate`.
+ *
+ * @see formatInstantDate for the zoned-input requirement. A malformed string is
+ * returned intact (never a half-formatted time); `null`/`''` → `''`.
+ */
+export function formatInstantTime(
+  value: string | Date | null | undefined,
+  timeZone: string = PLATFORM_TIMEZONE,
+): string {
+  if (value == null || value === '') return '';
+
+  const date = toInstant(value);
+  if (!date) return value instanceof Date ? '' : value;
+
+  const timeParts = partsOf(wallTimeFormatter(timeZone), date);
+
+  // Belt-and-braces: h23 yields 00..23, but older ICU could emit '24' for midnight.
+  const hour = timeParts.hour === '24' ? '00' : (timeParts.hour ?? '00');
+  const wallTime = `${hour}:${timeParts.minute ?? '00'}`;
+
+  return formatWallTime(wallTime);
 }

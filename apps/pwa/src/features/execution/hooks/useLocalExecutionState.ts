@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { saveExecutionState, getExecutionState, clearExecutionState } from '../lib/indexeddb';
+import { subscribeExecutionStateChange } from '../lib/execution-state-events';
 import type { ExecutionState } from '../types';
 
 const DEFAULT_STATE: Omit<ExecutionState, 'appointmentId'> = {
@@ -24,11 +25,52 @@ export function useLocalExecutionState(appointmentId: string) {
   const shouldPersistRef = useRef(false);
 
   useEffect(() => {
-    getExecutionState(appointmentId).then((saved) => {
-      if (saved) {
-        setState(saved);
-      }
-      setIsRestored(true);
+    let cancelled = false;
+    // Clearing isRestored first means a consumer never reads the previous
+    // appointment's state as if it were this one's while the row loads.
+    setIsRestored(false);
+    getExecutionState(appointmentId)
+      .then((saved) => {
+        if (cancelled) return;
+        // Always commit the restored (or default) state, keyed by appointmentId:
+        // when the id changes to one with no saved row — the Today screen reuses
+        // the single Next card in place as the route advances to the next stop —
+        // the state must reset to the default, not keep the previous stop's row.
+        // A restore must never be written back out by the persist effect.
+        shouldPersistRef.current = false;
+        setState(saved ?? { ...DEFAULT_STATE, appointmentId });
+        setIsRestored(true);
+      })
+      .catch(() => {
+        // IndexedDB may be unavailable (private mode, blocked storage, or a
+        // non-PWA test/runtime). Degrade to the default state rather than leaving
+        // an unhandled rejection; the inspector can still start fresh.
+        if (cancelled) return;
+        shouldPersistRef.current = false;
+        setState({ ...DEFAULT_STATE, appointmentId });
+        setIsRestored(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appointmentId]);
+
+  // Re-read when an *external* mutator changes this appointment's row (e.g. the
+  // offline queue clearing a permanently-failed check-in, or a "Can't do" purge).
+  // Without this a mounted card keeps a stale IN_PROGRESS in memory and stays on
+  // "Check out". A re-read that finds no row resets to the default (→ "Check in").
+  // This never fights the hook's own writes: those don't emit.
+  useEffect(() => {
+    return subscribeExecutionStateChange(appointmentId, () => {
+      getExecutionState(appointmentId)
+        .then((saved) => {
+          shouldPersistRef.current = false;
+          setState(saved ?? { ...DEFAULT_STATE, appointmentId });
+        })
+        .catch(() => {
+          shouldPersistRef.current = false;
+          setState({ ...DEFAULT_STATE, appointmentId });
+        });
     });
   }, [appointmentId]);
 

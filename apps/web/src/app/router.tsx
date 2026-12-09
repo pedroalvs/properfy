@@ -37,6 +37,14 @@ const ResetPasswordPage = Loadable(lazyRetry(() => import('@/features/auth/pages
 const TwoFactorSetupPage = Loadable(lazyRetry(() => import('@/features/auth/pages/TwoFactorSetupPage').then(m => ({ default: m.TwoFactorSetupPage }))));
 const AnalyticsPage = Loadable(lazyRetry(() => import('@/features/analytics/pages/AnalyticsPage').then(m => ({ default: m.AnalyticsPage }))));
 const InspectorWorkloadPage = Loadable(lazyRetry(() => import('@/features/inspector-workload/pages/InspectorWorkloadPage').then(m => ({ default: m.InspectorWorkloadPage }))));
+const InspectorPerformancePage = Loadable(lazyRetry(() => import('@/features/inspector-performance/pages/InspectorPerformancePage').then(m => ({ default: m.InspectorPerformancePage }))));
+const GoalsRewardsPage = Loadable(lazyRetry(() => import('@/features/inspector-program/pages/GoalsRewardsPage').then(m => ({ default: m.GoalsRewardsPage }))));
+const GoalFormPage = Loadable(lazyRetry(() => import('@/features/inspector-program/pages/GoalFormPage').then(m => ({ default: m.GoalFormPage }))));
+const InspectorNoticeListPage = Loadable(lazyRetry(() => import('@/features/inspector-notices/pages/InspectorNoticeListPage').then(m => ({ default: m.InspectorNoticeListPage }))));
+const InspectorNoticeDetailPage = Loadable(lazyRetry(() => import('@/features/inspector-notices/pages/InspectorNoticeDetailPage').then(m => ({ default: m.InspectorNoticeDetailPage }))));
+const InspectorDocumentReviewListPage = Loadable(lazyRetry(() => import('@/features/inspector-documents/pages/InspectorDocumentReviewListPage').then(m => ({ default: m.InspectorDocumentReviewListPage }))));
+const InspectorDocumentDetailPage = Loadable(lazyRetry(() => import('@/features/inspector-documents/pages/InspectorDocumentDetailPage').then(m => ({ default: m.InspectorDocumentDetailPage }))));
+const ReportSyncPendingListPage = Loadable(lazyRetry(() => import('@/features/report-sync/pages/ReportSyncPendingListPage').then(m => ({ default: m.ReportSyncPendingListPage }))));
 const AppointmentListPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentListPage').then(m => ({ default: m.AppointmentListPage }))));
 const AppointmentDetailPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentDetailPage').then(m => ({ default: m.AppointmentDetailPage }))));
 const AppointmentBoardPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentBoardPage').then(m => ({ default: m.AppointmentBoardPage }))));
@@ -64,16 +72,17 @@ const ServiceTypeListPage = Loadable(lazyRetry(() => import('@/features/service-
 const IntegrationsPage = Loadable(lazyRetry(() => import('@/features/integrations/pages/IntegrationsPage').then(m => ({ default: m.IntegrationsPage }))));
 const IntegrationDetailPage = Loadable(lazyRetry(() => import('@/features/integrations/pages/IntegrationDetailPage').then(m => ({ default: m.IntegrationDetailPage }))));
 const FyIntegrationPage = Loadable(lazyRetry(() => import('@/features/integrations/pages/FyIntegrationPage').then(m => ({ default: m.FyIntegrationPage }))));
+const MailBotIntegrationPage = Loadable(lazyRetry(() => import('@/features/integrations/pages/MailBotIntegrationPage').then(m => ({ default: m.MailBotIntegrationPage }))));
 const PricingRuleListPage = Loadable(lazyRetry(() => import('@/features/pricing-rules/pages/PricingRuleListPage').then(m => ({ default: m.PricingRuleListPage }))));
 const AccountSettingsPage = Loadable(lazyRetry(() => import('@/features/settings/pages/AccountSettingsPage').then(m => ({ default: m.AccountSettingsPage }))));
 const SecuritySettingsPage = Loadable(lazyRetry(() => import('@/features/settings/pages/SecuritySettingsPage').then(m => ({ default: m.SecuritySettingsPage }))));
 const AuditLogListPage = Loadable(lazyRetry(() => import('@/features/audit-logs/pages/AuditLogListPage').then(m => ({ default: m.AuditLogListPage }))));
 const AvailabilitySlotListPage = Loadable(lazyRetry(() => import('@/features/availability-slots/pages/AvailabilitySlotListPage').then(m => ({ default: m.AvailabilitySlotListPage }))));
 const NotificationTemplateListPage = Loadable(lazyRetry(() => import('@/features/notification-templates/pages/NotificationTemplateListPage').then(m => ({ default: m.NotificationTemplateListPage }))));
-const ConsentLookupPage = Loadable(lazyRetry(() => import('@/features/notification-consents/pages/ConsentLookupPage').then(m => ({ default: m.ConsentLookupPage }))));
-const MarketplacePage = Loadable(lazyRetry(() => import('@/features/marketplace/pages/MarketplacePage').then(m => ({ default: m.MarketplacePage }))));
 const ServiceRegionListPage = Loadable(lazyRetry(() => import('@/features/service-regions/pages/ServiceRegionListPage').then(m => ({ default: m.ServiceRegionListPage }))));
+const PlatformSettingsPage = Loadable(lazyRetry(() => import('@/features/platform-settings/pages/PlatformSettingsPage').then(m => ({ default: m.PlatformSettingsPage }))));
 const AppointmentMapPage = Loadable(lazyRetry(() => import('@/features/appointments/pages/AppointmentMapPage').then(m => ({ default: m.AppointmentMapPage }))));
+const LiveDayPage = Loadable(lazyRetry(() => import('@/features/live-day/pages/LiveDayPage').then(m => ({ default: m.LiveDayPage }))));
 
 import { ProtectedRoute } from './ProtectedRoute';
 import { AuthGuard } from './AuthGuard';
@@ -171,6 +180,105 @@ export const routes: RouteObject[] = [
             element: (
               <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
                 <InspectorWorkloadPage />
+              </AuthGuard>
+            ),
+          },
+          // Inspector performance (F07) — AM/OP only. The reliability index is a
+          // platform-scoped view (inspectors are cross-tenant); agencies never see
+          // scores or rankings (D4). Listed in the Dashboard group after Workload.
+          {
+            path: 'inspector-performance',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <InspectorPerformancePage />
+              </AuthGuard>
+            ),
+          },
+          // Goals & rewards (F08) — platform-scoped inspector program, AM/OP only
+          // (inspectors are cross-tenant; agencies never see it, Q18/D12). Listed in
+          // the Dashboard group as the last child. The two sub-pages have Back buttons.
+          {
+            path: 'goals-rewards',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <GoalsRewardsPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'goals-rewards/goals/new',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <GoalFormPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'goals-rewards/goals/:goalId',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <GoalFormPage />
+              </AuthGuard>
+            ),
+          },
+          // Live Day (F05) — fullscreen map, AM/OP only (inspectors are cross-tenant,
+          // like Workload; the server enforces the same set). Listed in the Dashboard
+          // group right after Overview.
+          {
+            path: 'live-day',
+            handle: { fullHeight: true },
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <LiveDayPage />
+              </AuthGuard>
+            ),
+          },
+          // Inspector notices (F02) — platform-scoped, AM/OP only (inspectors are
+          // cross-tenant); the Dashboard group lists it between Overview and Analytics.
+          {
+            path: 'inspector-notices',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <InspectorNoticeListPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'inspector-notices/:noticeId',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <InspectorNoticeDetailPage />
+              </AuthGuard>
+            ),
+          },
+          // Inspector documents (D-#27) — platform-scoped review queue, AM/OP only
+          // (reviewers per the shared `inspector_document.review` action). Listed in
+          // the Users group under Inspectors.
+          {
+            path: 'inspector-documents',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <InspectorDocumentReviewListPage />
+              </AuthGuard>
+            ),
+          },
+          {
+            path: 'inspector-documents/:submissionId',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <InspectorDocumentDetailPage />
+              </AuthGuard>
+            ),
+          },
+          // External report "awaiting sync" ops surface (#8) — platform-wide QA
+          // worklist, AM/OP only (shared `report_sync.view`/`report_sync.resolve`).
+          // Rows link to the appointment detail; the inspector declares/clears the
+          // marker in the PWA. No detail route — the list + per-row resolve is it.
+          {
+            path: 'report-sync-pending',
+            element: (
+              <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
+                <ReportSyncPendingListPage />
               </AuthGuard>
             ),
           },
@@ -332,16 +440,6 @@ export const routes: RouteObject[] = [
             element: <Navigate to="/map?mode=groups" replace />,
           },
           {
-            path: 'marketplace',
-            // Header + fullscreen map — same clamp as /map.
-            handle: { fullHeight: true },
-            element: (
-              <AuthGuard roles={[UserRole.INSP]}>
-                <MarketplacePage />
-              </AuthGuard>
-            ),
-          },
-          {
             path: 'availability-slots',
             element: (
               <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
@@ -443,6 +541,15 @@ export const routes: RouteObject[] = [
             ),
           },
           {
+            // Literal route declared before ':provider' so it is not captured as a slug.
+            path: 'integrations/mail-bot',
+            element: (
+              <AuthGuard roles={[UserRole.AM]}>
+                <MailBotIntegrationPage />
+              </AuthGuard>
+            ),
+          },
+          {
             path: 'integrations/:provider',
             element: (
               <AuthGuard roles={[UserRole.AM]}>
@@ -475,10 +582,10 @@ export const routes: RouteObject[] = [
             ),
           },
           {
-            path: 'notification-consents',
+            path: 'platform-settings',
             element: (
               <AuthGuard roles={[UserRole.AM, UserRole.OP]}>
-                <ConsentLookupPage />
+                <PlatformSettingsPage />
               </AuthGuard>
             ),
           },

@@ -20,40 +20,46 @@ const VALUE_CLASS: Record<ProfileTileTone, string> = {
 interface ProfileTileProps {
   icon: ReactNode;
   label: string;
-  to: string;
+  /** Navigation target. Omit and pass {@link onClick} for an action tile (e.g. open a modal). */
+  to?: string;
+  /** Action handler for a button tile (used when {@link to} is omitted). */
+  onClick?: () => void;
   /** Short status/summary line under the label. */
   value?: string;
   /** Drives the corner status dot and the value colour. */
   tone?: ProfileTileTone;
+  /** Extra classes on the tile (e.g. `col-span-2` for a full-width tile). */
+  className?: string;
   'data-testid'?: string;
 }
 
+const TILE_CLASS =
+  'relative flex min-h-[112px] w-full touch-manipulation flex-col justify-between gap-3 rounded-card border border-border bg-card p-4 text-left shadow-sm ' +
+  'transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring';
+
 /**
- * A large, glanceable navigation tile for the Profile grid — built for a field
- * inspector: a big touch target, an icon, a bold label and an optional status
- * line. A coloured corner dot flags anything that needs attention (e.g. an
- * expiring document) so it reads before the words do.
+ * A large, glanceable tile for the Profile grid — built for a field inspector: a big
+ * touch target, an icon, a bold label and an optional status line. A coloured corner
+ * dot flags anything that needs attention (e.g. an expiring document) so it reads
+ * before the words do. Renders a link (`to`) or, for an action such as opening the
+ * notifications modal, a button (`onClick`).
  */
 export function ProfileTile({
   icon,
   label,
   to,
+  onClick,
   value,
   tone = 'default',
+  className,
   'data-testid': testId,
 }: ProfileTileProps) {
-  return (
-    <Link
-      to={to}
-      // Fold the status line into the accessible name so a screen reader announces
-      // e.g. "Documents, 1 expiring" — the dot is decorative (aria-hidden).
-      aria-label={value ? `${label}, ${value}` : label}
-      data-testid={testId}
-      className={cn(
-        'relative flex min-h-[112px] touch-manipulation flex-col justify-between gap-3 rounded-card border border-border bg-card p-4 shadow-sm',
-        'transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-      )}
-    >
+  // Fold the status line into the accessible name so a screen reader announces
+  // e.g. "Documents, 1 expiring" — the dot is decorative (aria-hidden).
+  const ariaLabel = value ? `${label}, ${value}` : label;
+
+  const inner = (
+    <>
       {tone !== 'default' && (
         <span
           data-testid={testId ? `${testId}-dot` : undefined}
@@ -68,6 +74,26 @@ export function ProfileTile({
         <span className="truncate text-[15px] font-bold text-foreground">{label}</span>
         {value && <span className={cn('truncate text-xs font-semibold', VALUE_CLASS[tone])}>{value}</span>}
       </span>
-    </Link>
+    </>
+  );
+
+  if (to) {
+    return (
+      <Link to={to} aria-label={ariaLabel} data-testid={testId} className={cn(TILE_CLASS, className)}>
+        {inner}
+      </Link>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      className={cn(TILE_CLASS, className)}
+    >
+      {inner}
+    </button>
   );
 }

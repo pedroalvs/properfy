@@ -7,6 +7,8 @@ import { Card } from '@/components/ui/Card';
 interface InProgressPanelProps {
   startedAt: string | null;
   onFinish: () => void;
+  /** Opens the "Can't do this job" sheet (rejection after check-in). */
+  onCantComplete?: () => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -22,7 +24,7 @@ function formatStartTime(startedAt: string): string {
   return new Date(startedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-export function InProgressPanel({ startedAt, onFinish }: InProgressPanelProps) {
+export function InProgressPanel({ startedAt, onFinish, onCantComplete }: InProgressPanelProps) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export function InProgressPanel({ startedAt, onFinish }: InProgressPanelProps) {
         </Card>
 
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          Finishing captures your location and time. There is no checklist or photo step.
+          Checking out captures your location and time. There is no checklist or photo step.
         </p>
       </div>
 
@@ -70,8 +72,18 @@ export function InProgressPanel({ startedAt, onFinish }: InProgressPanelProps) {
           onClick={onFinish}
           data-testid="proceed-to-finish-button"
         >
-          Check out &amp; finish
+          Check out
         </Button>
+        {onCantComplete && (
+          <button
+            type="button"
+            onClick={onCantComplete}
+            className="mt-3 block w-full text-center text-sm font-semibold text-destructive underline"
+            data-testid="cant-complete-link"
+          >
+            Can&apos;t complete this job
+          </button>
+        )}
       </div>
     </div>
   );

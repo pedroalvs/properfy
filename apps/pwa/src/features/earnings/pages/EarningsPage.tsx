@@ -8,6 +8,7 @@ import { formatInstantDateTime } from '@/lib/format-date';
 import {
   useInspectorEarningsSummary,
   useInspectorPayoutHistory,
+  type PayoutEntry,
 } from '../hooks/useInspectorEarnings';
 import { EarningsChart, type ChartBar } from '../components/EarningsChart';
 import { Badge, type BadgeProps } from '@/components/ui/Badge';
@@ -22,6 +23,8 @@ type Segment = 'earnings' | 'history';
 type BadgeTone = NonNullable<BadgeProps['tone']>;
 
 const SEGMENT_OPTIONS: ReadonlyArray<{ id: Segment; label: string }> = [
+  // "This week" shows the real Monday–Sunday (Sydney) figures from the summary
+  // endpoint; the all-time totals live under History (#26).
   { id: 'earnings', label: 'This week' },
   { id: 'history', label: 'History' },
 ];
@@ -37,6 +40,21 @@ const PAYOUT_TONE: Record<string, { label: string; tone: BadgeTone }> = {
 function PayoutStatusChip({ status }: { status: string }) {
   const s = PAYOUT_TONE[status] ?? { label: status, tone: 'gray' as BadgeTone };
   return <Badge tone={s.tone}>{s.label}</Badge>;
+}
+
+/** Row heading: payouts show the amount alone; bonuses add a label and their description. */
+function EntryHeading({ entry }: { entry: PayoutEntry }) {
+  const amount = formatCurrency(entry.amount, entry.currency);
+  if (entry.entryType !== 'INSPECTOR_BONUS') {
+    return <p className="text-sm font-medium text-foreground">{amount}</p>;
+  }
+  return (
+    <>
+      <p className="text-sm font-medium text-foreground">{amount}</p>
+      <p className="text-xs font-semibold text-foreground">{entry.amount < 0 ? 'Bonus reversal' : 'Bonus'}</p>
+      {entry.description && <p className="text-xs text-muted-foreground">{entry.description}</p>}
+    </>
+  );
 }
 
 /** Shared error card for a segment: icon + message + retry. */
@@ -130,9 +148,9 @@ export function EarningsPage() {
 
   return (
     <div className="w-full">
-      <TopBar title="Earnings" />
+      <TopBar title="Earnings" showBack backTo="/profile" />
       <div className="flex flex-col gap-4 p-4">
-        {/* Segmented control: This week | History */}
+        {/* Segmented control: Overview | History */}
         <Segmented value={segment} options={SEGMENT_OPTIONS} onChange={setSegment} aria-label="Earnings view" />
 
         {segment === 'earnings' && summary.isLoading && (
@@ -158,19 +176,20 @@ export function EarningsPage() {
           <div className="flex flex-col gap-4 md:grid md:grid-cols-[1.4fr_1fr] md:gap-4 md:items-start" data-testid="earnings-dashboard">
             <div className="flex flex-col gap-4">
             <Card className="flex flex-col gap-3">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Earnings summary</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">This week</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-btn border border-border p-3" data-testid="total-earnings-card">
+                <div className="rounded-btn border border-border p-3" data-testid="week-approved-card">
                   <Badge tone="green">Approved</Badge>
-                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.totalApproved, currency)}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">All-time approved</p>
+                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.weekApproved, currency)}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Approved this week</p>
                 </div>
-                <div className="rounded-btn border border-border p-3" data-testid="next-payment-card">
+                <div className="rounded-btn border border-border p-3" data-testid="week-pending-card">
                   <Badge tone="amber">Pending review</Badge>
-                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.nextPayment, currency)}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">Pending, awaiting approval</p>
+                  <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.weekPending, currency)}</p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">Pending this week</p>
                 </div>
               </div>
+              <p className="text-[11px] text-muted-foreground">Monday–Sunday (Sydney). All-time totals are under History.</p>
             </Card>
 
             <div className="flex flex-col gap-2">
@@ -200,7 +219,7 @@ export function EarningsPage() {
                     {entries.slice(0, 5).map((entry) => (
                       <div key={entry.id} className="flex items-center justify-between py-2.5">
                         <div>
-                          <p className="text-sm font-medium text-foreground">{formatCurrency(entry.amount, entry.currency)}</p>
+                          <EntryHeading entry={entry} />
                           <p className="text-xs text-muted-foreground">{formatInstantDateTime(entry.effectiveAt)}</p>
                         </div>
                         <PayoutStatusChip status={entry.status} />
@@ -243,6 +262,25 @@ export function EarningsPage() {
 
         {segment === 'history' && (
           <>
+            {summary.data && (
+              // All-time totals live here (#26): the overview above is weekly-only.
+              <Card className="flex flex-col gap-3" data-testid="all-time-card">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">All-time</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded-btn border border-border p-3">
+                    <Badge tone="green">Total</Badge>
+                    <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.totalApproved, currency)}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">All-time approved</p>
+                  </div>
+                  <div className="rounded-btn border border-border p-3">
+                    <Badge tone="amber">Next payment</Badge>
+                    <p className="mt-2 text-xl font-bold text-foreground">{formatCurrency(summary.data.nextPayment, currency)}</p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">Pending, awaiting approval</p>
+                  </div>
+                </div>
+              </Card>
+            )}
+
             {dateFilter}
 
             {history.isLoading && (
@@ -275,7 +313,7 @@ export function EarningsPage() {
                 {entries.map((entry) => (
                   <Card key={entry.id} className="flex items-center justify-between px-4 py-3">
                     <div>
-                      <p className="text-sm font-medium text-foreground">{formatCurrency(entry.amount, entry.currency)}</p>
+                      <EntryHeading entry={entry} />
                       <p className="text-xs text-muted-foreground">{formatInstantDateTime(entry.effectiveAt)}</p>
                     </div>
                     <PayoutStatusChip status={entry.status} />

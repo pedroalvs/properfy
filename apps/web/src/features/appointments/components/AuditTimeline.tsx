@@ -1,6 +1,15 @@
 import { cn } from '@properfy/frontend-standards';
+import { TRANSITION_SOURCE_INSPECTOR_CANT_DO } from '@properfy/shared';
 import { formatInstantDateTime } from '@/lib/format-date';
 import type { AuditLogEntry } from '../hooks/useAppointmentAuditLog';
+
+/**
+ * `metadata.source` value written by TASK-F06-2's inspector check-out. The
+ * constant does not exist on this branch yet (F06-2 adds
+ * `TRANSITION_SOURCE_INSPECTOR_FINISH` to the shared file), so the badge matches
+ * the literal — forward-compatible and inert until F06-2 lands (D31, L-F06-04).
+ */
+const TRANSITION_SOURCE_INSPECTOR_FINISH = 'INSPECTOR_FINISH';
 
 interface AuditTimelineProps {
   entries: AuditLogEntry[];
@@ -21,6 +30,11 @@ const ACTION_LABELS: Record<string, string> = {
   'rental_tenant_portal.group_joined': 'Tenant Joined Group',
   'inspection.started': 'Inspection Started',
   'inspection.finished': 'Inspection Finished',
+  'inspection.geolocation_mismatch': 'Location Mismatch',
+  'inspection.check_in_blocked': 'Check-in Blocked (Outside Geofence)',
+  'inspection.completion_reminder_sent': 'Completion Reminder Sent',
+  'inspector_field_event.cant_do': "Inspector Couldn't Complete",
+  'inspector_field_event.late_notice': 'Inspector Running Late',
   'notification.send_failed': 'Notification Failed to Send',
   'notification.dispatch_failed': 'Notification Dispatch Failed',
   'fy.note_added': 'Note Added via Fy',
@@ -39,8 +53,14 @@ const ACTION_STYLES: Record<string, { icon: string; color: string }> = {
   'rental_tenant_portal.appointment_rescheduled': { icon: 'mdi-calendar-sync', color: 'border-info' },
   'rental_tenant_portal.contact_updated': { icon: 'mdi-account-edit', color: 'border-info' },
   'rental_tenant_portal.group_joined': { icon: 'mdi-account-group', color: 'border-success' },
+  'appointment.rental_tenant_confirmation_reset': { icon: 'mdi-account-clock', color: 'border-warning' },
   'inspection.started': { icon: 'mdi-play-circle', color: 'border-success' },
   'inspection.finished': { icon: 'mdi-flag-checkered', color: 'border-success' },
+  'inspection.geolocation_mismatch': { icon: 'mdi-map-marker-alert', color: 'border-warning' },
+  'inspection.check_in_blocked': { icon: 'mdi-map-marker-off', color: 'border-error' },
+  'inspection.completion_reminder_sent': { icon: 'mdi-bell-ring', color: 'border-info' },
+  'inspector_field_event.cant_do': { icon: 'mdi-account-alert', color: 'border-error' },
+  'inspector_field_event.late_notice': { icon: 'mdi-clock-alert-outline', color: 'border-warning' },
   'notification.send_failed': { icon: 'mdi-email-alert', color: 'border-error' },
   'notification.dispatch_failed': { icon: 'mdi-bell-alert', color: 'border-error' },
   'fy.note_added': { icon: 'mdi-message-text', color: 'border-info' },
@@ -62,6 +82,35 @@ function formatAction(action: string): string {
   return ACTION_LABELS[normalizeAction(action)] ?? action
     .replace(/[._]/g, ' ')
     .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+/**
+ * O-11: the appointment-level confirmation-reset audit (`appointment
+ * .rental_tenant_confirmation_reset`) reads differently by its `metadata.cause`,
+ * so an operator can tell a single Send-Portal-Link reset from a group resend.
+ * The group wording is pending Pedro's final confirmation — swap
+ * `GROUP_PORTAL_LINK_RESEND` below if it changes; the single label is approved.
+ */
+const CONFIRMATION_RESET_ACTION = 'appointment.rental_tenant_confirmation_reset';
+const CONFIRMATION_RESET_LABELS: Record<string, string> = {
+  PORTAL_LINK_GENERATED: 'Tenant confirmation reset to Pending (portal link generated)',
+  GROUP_PORTAL_LINK_RESEND: 'Tenant confirmation reset to Pending (group portal link sent)',
+};
+const CONFIRMATION_RESET_FALLBACK_LABEL = 'Tenant confirmation reset to Pending';
+
+function readCause(metadataJson: unknown): string | null {
+  if (!metadataJson || typeof metadataJson !== 'object' || Array.isArray(metadataJson)) return null;
+  const cause = (metadataJson as Record<string, unknown>)['cause'];
+  return typeof cause === 'string' ? cause : null;
+}
+
+/** Label for a timeline entry, resolving the cause-specific confirmation-reset copy. */
+function formatActionForEntry(entry: AuditLogEntry): string {
+  if (normalizeAction(entry.action) === CONFIRMATION_RESET_ACTION) {
+    const cause = readCause(entry.metadataJson);
+    return (cause && CONFIRMATION_RESET_LABELS[cause]) || CONFIRMATION_RESET_FALLBACK_LABEL;
+  }
+  return formatAction(entry.action);
 }
 
 function formatActor(entry: AuditLogEntry): string {
@@ -116,6 +165,16 @@ function getMetadataBadges(metadataJson: unknown): string[] {
   const badges: string[] = [];
   if (meta['pendingOperatorCrossCheck']) badges.push('Pending Cross-check');
   if (meta['requiresFinancialReview']) badges.push('Requires Financial Review');
+  // Attribute a SYSTEM transition to the inspector who triggered it (D2/D31):
+  // compare metadata.source against the shared constants, never actorType.
+  if (meta['source'] === TRANSITION_SOURCE_INSPECTOR_CANT_DO) {
+    badges.push('Initiated by inspector');
+  }
+  // Check-out marker: the finish phase of a geolocation mismatch, or F06-2's
+  // inspector check-out transition source (inert until F06-2 writes it).
+  if (meta['phase'] === 'FINISH' || meta['source'] === TRANSITION_SOURCE_INSPECTOR_FINISH) {
+    badges.push('Check-out');
+  }
   return badges;
 }
 
@@ -176,7 +235,7 @@ export function AuditTimeline({ entries }: AuditTimelineProps) {
                 <i className={cn('mdi', style.icon, 'text-[10px]')} aria-hidden="true" />
               </div>
               <div className="ml-3">
-                <p className="text-sm font-semibold text-text-primary">{formatAction(entry.action)}</p>
+                <p className="text-sm font-semibold text-text-primary">{formatActionForEntry(entry)}</p>
                 <p className="text-xs text-text-secondary">
                   by {formatActor(entry)} &middot; {formatInstantDateTime(entry.createdAt)}
                 </p>

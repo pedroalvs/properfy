@@ -9,6 +9,7 @@ import {
   listTenantsQuerySchema,
   listBranchesQuerySchema,
   tenantSettingsSchema,
+  MAP_WINDOW_DAYS_DEFAULT,
 } from './tenant';
 import { branchAddressSchema } from './address';
 
@@ -250,6 +251,8 @@ describe('updateBranchSchema', () => {
 });
 
 describe('branchAddressSchema', () => {
+  // X02-1: branch coordinates come only from permanent-mode geocoding on the
+  // backend, so the schema no longer carries latitude/longitude.
   const validFullAddress = {
     street: '123 Main St',
     number: '42A',
@@ -259,8 +262,6 @@ describe('branchAddressSchema', () => {
     state: 'NSW',
     postcode: '2000',
     country: 'AU',
-    latitude: -33.8688,
-    longitude: 151.2093,
   };
 
   it('should accept valid full address', () => {
@@ -284,8 +285,19 @@ describe('branchAddressSchema', () => {
       expect(result.data.country).toBe('AU');
       expect(result.data.number).toBeUndefined();
       expect(result.data.complement).toBeUndefined();
-      expect(result.data.latitude).toBeUndefined();
-      expect(result.data.longitude).toBeUndefined();
+    }
+  });
+
+  it('should strip client-supplied latitude/longitude (never a validation error)', () => {
+    const result = branchAddressSchema.safeParse({
+      ...validFullAddress,
+      latitude: -33.8688,
+      longitude: 151.2093,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect('latitude' in result.data).toBe(false);
+      expect('longitude' in result.data).toBe(false);
     }
   });
 
@@ -323,53 +335,12 @@ describe('branchAddressSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it('should reject latitude out of range (too low)', () => {
-    const result = branchAddressSchema.safeParse({
-      ...validFullAddress,
-      latitude: -91,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('should reject latitude out of range (too high)', () => {
-    const result = branchAddressSchema.safeParse({
-      ...validFullAddress,
-      latitude: 91,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('should reject longitude out of range (too low)', () => {
-    const result = branchAddressSchema.safeParse({
-      ...validFullAddress,
-      longitude: -181,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('should reject longitude out of range (too high)', () => {
-    const result = branchAddressSchema.safeParse({
-      ...validFullAddress,
-      longitude: 181,
-    });
-    expect(result.success).toBe(false);
-  });
-
   it('should reject street exceeding max length', () => {
     const result = branchAddressSchema.safeParse({
       ...validFullAddress,
       street: 'a'.repeat(201),
     });
     expect(result.success).toBe(false);
-  });
-
-  it('should accept boundary latitude and longitude values', () => {
-    const result = branchAddressSchema.safeParse({
-      ...validFullAddress,
-      latitude: -90,
-      longitude: 180,
-    });
-    expect(result.success).toBe(true);
   });
 });
 
@@ -441,6 +412,14 @@ describe('tenantSettingsSchema', () => {
     }
   });
 
+  it('defaults tenantEtaNoticesEnabled to true, accepts false, rejects non-boolean (F06)', () => {
+    const empty = tenantSettingsSchema.safeParse({});
+    expect(empty.success && empty.data.tenantEtaNoticesEnabled).toBe(true);
+    const off = tenantSettingsSchema.safeParse({ tenantEtaNoticesEnabled: false });
+    expect(off.success && off.data.tenantEtaNoticesEnabled).toBe(false);
+    expect(tenantSettingsSchema.safeParse({ tenantEtaNoticesEnabled: 'no' }).success).toBe(false);
+  });
+
   it('should allow extra fields (passthrough mode)', () => {
     const result = tenantSettingsSchema.safeParse({
       billingPeriod: 'MONTHLY',
@@ -468,8 +447,6 @@ describe('tenantSettingsSchema', () => {
       allowClientCancellation: false,
       allowClientRescheduling: true,
       allowClientUserManagement: true,
-      priorityOfferHours: 48,
-      inspectorOfferRadiusKm: 5,
       clUserPermissions: ['create_appointments', 'cancel_appointments'],
       emailTemplates: {
         initial: { subject: 'Inspection Notice', headerText: 'Hello' },
@@ -573,8 +550,6 @@ describe('tenantSettingsSchema', () => {
     expect(result.allowClientCancellation).toBe(true);
     expect(result.allowClientRescheduling).toBe(true);
     expect(result.allowClientUserManagement).toBe(false);
-    expect(result.priorityOfferHours).toBe(24);
-    expect(result.inspectorOfferRadiusKm).toBe(2);
     expect(result.clUserPermissions).toEqual([]);
   });
 
@@ -593,6 +568,58 @@ describe('tenantSettingsSchema', () => {
       expect(data['inspectionWindowBeforeMinutes']).toBe(60);
       expect(data['inspectionWindowAfterMinutes']).toBe(15);
     }
+  });
+
+  it('tolerates tenants whose settings_json still holds the removed offer keys', () => {
+    // PR-17 dropped `priorityOfferHours` and `inspectorOfferRadiusKm` from the schema,
+    // but staging/prod rows still carry them (at the old defaults). Because the schema is
+    // `.passthrough()` — not `.strict()` — parsing such a row must still SUCCEED and must
+    // NOT reject, so no tenant becomes unreadable after the fields are gone. The values
+    // survive untouched (inert): nothing consumes them.
+    const result = tenantSettingsSchema.safeParse({
+      priorityOfferHours: 24,
+      inspectorOfferRadiusKm: 2,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      const data = result.data as Record<string, unknown>;
+      expect(data['priorityOfferHours']).toBe(24);
+      expect(data['inspectorOfferRadiusKm']).toBe(2);
+    }
+  });
+});
+
+describe('tenantSettingsSchema — mapWindowDays (F00)', () => {
+  // S1 — accepts the integer bounds.
+  it('S1: accepts 1, 14 and 90', () => {
+    for (const n of [1, 14, 90]) {
+      const parsed = tenantSettingsSchema.parse({ mapWindowDays: n });
+      expect(parsed.mapWindowDays).toBe(n);
+    }
+  });
+
+  // S2 — rejects out-of-range, non-integer, string and null.
+  it('S2: rejects 0, 91, 7.5, "14" and null', () => {
+    for (const v of [0, 91, 7.5, '14', null]) {
+      expect(tenantSettingsSchema.safeParse({ mapWindowDays: v }).success).toBe(false);
+    }
+  });
+
+  // S3 — no default is injected when the key is absent.
+  it('S3: leaves mapWindowDays absent when not provided (no injected default)', () => {
+    const parsed = tenantSettingsSchema.parse({});
+    expect('mapWindowDays' in parsed).toBe(false);
+  });
+
+  // S4 — updateTenantSchema accepts a partial settings carrying only mapWindowDays.
+  it('S4: updateTenantSchema accepts { settings: { mapWindowDays: 30 } }', () => {
+    const result = updateTenantSchema.safeParse({ settings: { mapWindowDays: 30 } });
+    expect(result.success).toBe(true);
+  });
+
+  // S5 — the exported platform default.
+  it('S5: MAP_WINDOW_DAYS_DEFAULT is 14', () => {
+    expect(MAP_WINDOW_DAYS_DEFAULT).toBe(14);
   });
 });
 

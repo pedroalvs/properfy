@@ -58,6 +58,78 @@ export class ExecutionTimeWindowError extends DomainError {
   }
 }
 
+/**
+ * Check-in refused by the geofence in BLOCK mode (F03, L-F03-08). The message
+ * reaches the inspector verbatim and tells them what to do; `details` feed the
+ * PWA. `distanceMeters`/`radiusMeters` are whole metres.
+ */
+export class GeofenceOutOfRadiusError extends DomainError {
+  constructor(distanceMeters: number, radiusMeters: number, accuracyMeters: number | null) {
+    super(
+      'GEOFENCE_OUT_OF_RADIUS',
+      `You are ${distanceMeters} m from the property. Check-in is only allowed within ${radiusMeters} m. If you are at the right address, contact operations.`,
+      422,
+      { distanceMeters, radiusMeters, accuracyMeters },
+    );
+    this.name = 'GeofenceOutOfRadiusError';
+  }
+}
+
+/** A new can't-do (different Idempotency-Key) for a job this inspector already reported. */
+export class CantDoAlreadyReportedError extends ConflictError {
+  constructor() {
+    super('CANT_DO_ALREADY_REPORTED', 'You already reported this job. It is no longer on your route.');
+  }
+}
+
+/** The field-event target is assigned to the inspector but no longer SCHEDULED. */
+export class FieldEventAppointmentNotScheduledError extends ConflictError {
+  constructor() {
+    super('FIELD_EVENT_APPOINTMENT_NOT_SCHEDULED', 'This job is not scheduled for you any more.');
+  }
+}
+
+/** Running-late notice refused (not today, already checked in, or finished). */
+export class LateNoticeNotAllowedError extends DomainError {
+  constructor(message: string) {
+    super('LATE_NOTICE_NOT_ALLOWED', message, 422);
+  }
+}
+
+/** Same Idempotency-Key replayed with a different field-event payload. */
+export class FieldEventIdempotencyPayloadMismatchError extends ConflictError {
+  constructor() {
+    super(
+      'FIELD_EVENT_IDEMPOTENCY_PAYLOAD_MISMATCH',
+      'This Idempotency-Key was already used with a different request',
+    );
+  }
+}
+
+/**
+ * Report-sync declare refused because the job is not a finished (DONE/executed) job
+ * (#8). The marker only applies after check-out.
+ */
+export class ReportSyncNotDoneError extends ConflictError {
+  constructor() {
+    super('REPORT_SYNC_NOT_DONE', 'This job is not finished yet, so it cannot be marked awaiting sync.');
+  }
+}
+
+/**
+ * Report-sync declare refused because the job's agency has no external Inspection App
+ * link (#8) — there is nothing to sync.
+ */
+export class ReportSyncNotApplicableError extends DomainError {
+  constructor() {
+    super(
+      'REPORT_SYNC_NOT_APPLICABLE',
+      'This job has no linked external inspection app, so there is no report to sync.',
+      422,
+    );
+  }
+}
+
 export class AssetUploadExpiredError extends DomainError {
   constructor() {
     super('ASSET_UPLOAD_EXPIRED', 'Presigned upload URL has expired', 410);

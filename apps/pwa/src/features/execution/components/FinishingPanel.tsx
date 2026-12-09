@@ -9,6 +9,7 @@ interface FinishingPanelProps {
   isSubmitting: boolean;
   propertyLatitude?: number | null;
   propertyLongitude?: number | null;
+  radiusMeters?: number;
 }
 
 export function FinishingPanel({
@@ -16,15 +17,16 @@ export function FinishingPanel({
   isSubmitting,
   propertyLatitude,
   propertyLongitude,
+  radiusMeters,
 }: FinishingPanelProps) {
   const { location, status, error, requestLocation } = useGeolocation({ autoCapture: true });
 
   return (
     <div className="flex flex-col gap-4 px-page-x py-4" data-testid="finishing-panel">
-      <h2 className="text-lg font-extrabold tracking-tight text-foreground">Finish Inspection</h2>
+      <h2 className="text-lg font-extrabold tracking-tight text-foreground">Check out</h2>
 
       <p className="text-sm text-muted-foreground">
-        Confirm your location at the property to complete this inspection.
+        Confirm your location at the property to check out of this inspection.
       </p>
 
       <GeoLocationCapture
@@ -34,6 +36,7 @@ export function FinishingPanel({
         onRequest={requestLocation}
         propertyLatitude={propertyLatitude}
         propertyLongitude={propertyLongitude}
+        radiusMeters={radiusMeters}
       />
 
       <Button
@@ -45,7 +48,7 @@ export function FinishingPanel({
         data-testid="submit-button"
       >
         <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-        Submit Inspection
+        Confirm check-out
       </Button>
     </div>
   );

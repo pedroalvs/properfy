@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import type { PropertyType } from '@properfy/shared';
 import type { ServiceGroupEntity } from './service-group.entity';
+import type { EarlyAccessParams, EarlyAccessGroupState } from './early-access';
 
 export interface ServiceGroupFilters {
   tenantId?: string;
@@ -296,18 +297,43 @@ export interface IServiceGroupRepository {
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
     pagination: PaginationParams,
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<MarketplaceOffer[]>;
   countPublishedForInspector(
     inspectorId: string,
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<number>;
   findPublishedOfferDetail(
     groupId: string,
     inspectorId: string,
     inspectorServiceTypes: string[],
     inspectorBlockedClients: string[],
+    earlyAccess: EarlyAccessParams | null,
   ): Promise<MarketplaceOfferDetail | null>;
+  /**
+   * The raw per-group early-access state for the accept path: `publishedAt`, the
+   * group's scheduled civil date, and whether a qualified inspector is eligible —
+   * computed with the same SQL fragment the read paths exclude on. Returns null
+   * when the group does not exist. Only called when `earlyAccess` is non-null.
+   */
+  findEarlyAccessStateForGroup(
+    groupId: string,
+    earlyAccess: EarlyAccessParams,
+  ): Promise<EarlyAccessGroupState | null>;
+  /**
+   * Whether the inspector meets the marketplace eligibility rules for the group
+   * (region, service type, client denylist) — the same predicate the offer
+   * list/count/detail apply. Ignores the group's status and date; the caller
+   * owns those checks.
+   */
+  isGroupEligibleForInspector(
+    groupId: string,
+    inspectorId: string,
+    inspectorServiceTypes: string[],
+    inspectorBlockedClients: string[],
+  ): Promise<boolean>;
   /** Atomic decrement of confirmed_count (for detach flows). */
   decrementConfirmedCount(groupId: string, tx?: Prisma.TransactionClient): Promise<void>;
   /** Atomic increment of confirmed_count (for join flows). */
@@ -455,4 +481,52 @@ export interface IServiceGroupRepository {
     currentSize: number;
     serviceTypeName: string | null;
   }>>;
+  /**
+   * Find active groups that can be a MOVE destination for a batch. Like
+   * `findAddableForAppointments` (same service type, status DRAFT/PUBLISHED/ACCEPTED,
+   * spare capacity) but with the move-specific bounds:
+   *  - `lowerBoundDate` (YYYY-MM-DD): `scheduled_date >= lowerBoundDate` — today while
+   *    still movable, otherwise tomorrow (the 18:50 Sydney cutoff is resolved by the
+   *    caller so the query stays pure).
+   *  - `excludeGroupIds`: the appointments' current groups, so a group is never its
+   *    own move target.
+   */
+  findMoveTargetsForAppointments(params: {
+    serviceTypeId: string;
+    batchSize: number;
+    lowerBoundDate: string;
+    excludeGroupIds: string[];
+  }): Promise<Array<{
+    id: string;
+    groupNumber: number;
+    code: string;
+    status: string;
+    scheduledDate: Date;
+    timeWindow: string;
+    currentSize: number;
+    serviceTypeName: string | null;
+  }>>;
+  /**
+   * Atomically relink one appointment from `fromGroupId` to `toGroupId`, reconciling
+   * its status under a `FOR UPDATE` lock on BOTH group rows (mirrors
+   * `commitAppointmentToAcceptedGroup`):
+   *  - target DRAFT/PUBLISHED → status AWAITING_INSPECTOR, inspector_id cleared;
+   *  - target ACCEPTED → status SCHEDULED, inspector_id = the group's committed
+   *    inspector, target.confirmed_count incremented;
+   *  - if the appointment was SCHEDULED in an ACCEPTED source, source.confirmed_count
+   *    is decremented.
+   *
+   * Guarded on the appointment still living in `fromGroupId` and the target still
+   * addable (and, for ACCEPTED, still committed to `expectedTargetInspectorId`).
+   * Returns:
+   *  - `MOVED_SCHEDULED` / `MOVED_AWAITING` — committed; the member's new status.
+   *  - `GROUP_CHANGED` — the target is no longer a valid destination; nothing written.
+   *  - `APPOINTMENT_CONFLICT` — the appointment left `fromGroupId` or a movable state; nothing written.
+   */
+  moveAppointmentBetweenGroups(params: {
+    appointmentId: string;
+    fromGroupId: string;
+    toGroupId: string;
+    expectedTargetInspectorId: string | null;
+  }): Promise<'MOVED_SCHEDULED' | 'MOVED_AWAITING' | 'GROUP_CHANGED' | 'APPOINTMENT_CONFLICT'>;
 }

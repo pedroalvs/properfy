@@ -262,127 +262,33 @@ describe('DashboardPage', () => {
   });
 });
 
-describe('DashboardPage — New Appointment shortcut', () => {
-  beforeEach(() => {
-    mockRole = 'AM';
-  });
-
-  // CL_USER is intentionally offered the shortcut: the UI gate is coarse by
-  // design (mirrors AppointmentListPage's `canCreate`), and the `create_appointments`
-  // flag is enforced server-side on submit. Hiding it here without also hiding the
-  // list's CTA and the `?new=1` drawer-open effect would diverge, not protect.
-  it.each(['AM', 'OP', 'CL_ADMIN', 'CL_USER'])(
-    'offers the New Appointment shortcut to %s',
-    (role) => {
-      mockRole = role;
-      renderPage();
-      // PageHeader renders the primary action twice (desktop button + mobile FAB).
-      expect(
-        screen.getAllByRole('button', { name: /new appointment/i }).length,
-      ).toBeGreaterThanOrEqual(1);
-    },
-  );
-
-  it('hides the shortcut from INSP, who cannot create appointments', () => {
-    // The create drawer only opens for `appointment.create` holders; offering
-    // the button to an inspector would navigate to a param that gets dropped.
-    mockRole = 'INSP';
-    renderPage();
-    expect(screen.queryByRole('button', { name: /new appointment/i })).not.toBeInTheDocument();
-  });
-
-  it('navigates to the canonical create route (/appointments/new) when clicked', async () => {
-    // /appointments/new is redirected by the router to /appointments?new=1, which
-    // opens the create drawer. The dashboard targets the route so the `?new=1`
-    // contract stays owned in one place; the redirect itself is covered by the router.
-    const user = userEvent.setup();
-    const Wrapper = createWrapper();
-    render(
-      <Wrapper>
-        <DashboardPage />
-        <LocationDisplay />
-      </Wrapper>,
-    );
-
-    await user.click(screen.getAllByRole('button', { name: /new appointment/i })[0]!);
-    await waitFor(() => {
-      expect(screen.getByTestId('location-display')).toHaveTextContent('/appointments/new');
-    });
-  });
+// The "New Appointment" CTA moved to the sidebar rail (SidebarCreateButton); it is no longer a
+// dashboard-header action. Its visibility/gating is covered by the Sidebar tests, and the
+// create route by AppointmentListPage / the router.
+it('DashboardPage no longer renders a New Appointment action', () => {
+  mockRole = 'AM';
+  renderPage();
+  expect(screen.queryByRole('button', { name: /new appointment/i })).not.toBeInTheDocument();
 });
 
-describe('DashboardPage — Analytics entry point', () => {
+// Dashboard is a top-level sidebar screen: no in-header cluster navigation (that moved to the
+// sidebar Dashboard group) and no Back button (X01).
+describe('DashboardPage — no header cluster navigation (X01)', () => {
   beforeEach(() => {
     mockRole = 'AM';
   });
 
-  it.each(['AM', 'OP', 'CL_ADMIN', 'CL_USER'])('offers the Analytics action to %s', (role) => {
+  // D1 — no Analytics/Workload header buttons for any role.
+  it.each(['AM', 'OP', 'CL_ADMIN', 'CL_USER', 'INSP'])('shows no Analytics or Workload header button for %s', (role) => {
     mockRole = role;
     renderPage();
-    // PageHeader renders a CTA twice (desktop button + mobile FAB) for the
-    // primary action; secondary actions render once, but query defensively.
-    expect(screen.getAllByRole('button', { name: /analytics/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('button', { name: 'Analytics' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Workload' })).not.toBeInTheDocument();
   });
 
-  it('hides the action from INSP, who lands on the unguarded dashboard', () => {
-    // /analytics is AuthGuard-gated; offering the button here would bounce an
-    // inspector straight back with a permission toast. The Sidebar already
-    // hides its equivalent entry for the same reason.
-    mockRole = 'INSP';
+  // D5 — top-level screen, no Back button.
+  it('has no Back button', () => {
     renderPage();
-    expect(screen.queryByRole('button', { name: /analytics/i })).not.toBeInTheDocument();
-  });
-
-  it('navigates to /analytics when the action is clicked', async () => {
-    const user = userEvent.setup();
-    const Wrapper = createWrapper();
-    render(
-      <Wrapper>
-        <DashboardPage />
-        <LocationDisplay />
-      </Wrapper>,
-    );
-
-    await user.click(screen.getAllByRole('button', { name: /analytics/i })[0]!);
-    await waitFor(() => {
-      expect(screen.getByTestId('location-display')).toHaveTextContent('/analytics');
-    });
-  });
-});
-
-describe('DashboardPage — Workload entry point', () => {
-  beforeEach(() => {
-    mockRole = 'AM';
-  });
-
-  it.each(['AM', 'OP'])('offers the Workload action to %s', (role) => {
-    mockRole = role;
-    renderPage();
-    expect(screen.getAllByRole('button', { name: /workload/i }).length).toBeGreaterThanOrEqual(1);
-  });
-
-  // /inspector-workload is guarded narrower than /analytics: inspectors are
-  // cross-tenant, so the capacity view is platform-only. Agency roles keep the
-  // Analytics action but must not see Workload.
-  it.each(['CL_ADMIN', 'CL_USER', 'INSP'])('hides the Workload action from %s', (role) => {
-    mockRole = role;
-    renderPage();
-    expect(screen.queryByRole('button', { name: /workload/i })).not.toBeInTheDocument();
-  });
-
-  it('navigates to /inspector-workload when the action is clicked', async () => {
-    const user = userEvent.setup();
-    const Wrapper = createWrapper();
-    render(
-      <Wrapper>
-        <DashboardPage />
-        <LocationDisplay />
-      </Wrapper>,
-    );
-
-    await user.click(screen.getAllByRole('button', { name: /workload/i })[0]!);
-    await waitFor(() => {
-      expect(screen.getByTestId('location-display')).toHaveTextContent('/inspector-workload');
-    });
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
   });
 });

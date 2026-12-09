@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { SnackbarProvider } from '@/hooks/useSnackbar';
 
 vi.mock('@/config/env', () => ({
@@ -116,9 +117,9 @@ describe('PropertyCreatePage', () => {
     expect(screen.getByText('New Property')).toBeInTheDocument();
   });
 
-  it('renders back button', () => {
+  it('renders exactly one header Back button', () => {
     renderPage();
-    expect(screen.getByText('Back')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Back' })).toHaveLength(1);
   });
 
   it('renders form sections', () => {
@@ -230,6 +231,103 @@ describe('PropertyCreatePage', () => {
     });
   });
 
+  describe('V-1 address verification (422 ADDRESS_NOT_VERIFIED)', () => {
+    const TENANT_ID = '22222222-2222-2222-2222-222222222222';
+
+    async function fillAndSubmit() {
+      renderPage(`/properties/new?tenantId=${TENANT_ID}`);
+      fireEvent.click(screen.getByLabelText('Type'));
+      fireEvent.click(screen.getByText('House'));
+      fireEvent.change(screen.getByLabelText('Street'), { target: { value: 'Old Coach Rd' } });
+      fireEvent.change(screen.getByLabelText('Suburb'), { target: { value: 'Kurrajong' } });
+      fireEvent.change(screen.getByLabelText('Postcode'), { target: { value: '2758' } });
+      fireEvent.click(screen.getByLabelText('State'));
+      fireEvent.click(screen.getByText('New South Wales'));
+      fireEvent.click(screen.getByText('Create Property'));
+    }
+
+    function mock422(reason: string) {
+      (api.POST as ReturnType<typeof vi.fn>).mockResolvedValue({
+        error: { error: { code: 'ADDRESS_NOT_VERIFIED', message: 'x', details: [{ field: 'address', reason }] } },
+      });
+    }
+
+    it('shows the reason block, marks the address fields and focuses Street on COARSE_RESULT', async () => {
+      mock422('COARSE_RESULT');
+      await fillAndSubmit();
+
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent('We could only locate the area, not the exact address.');
+      });
+      expect(screen.getByLabelText('Street')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Suburb')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Postcode')).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByLabelText('Street')).toHaveFocus();
+    });
+
+    it('shows the NOT_FOUND copy for a null geocode', async () => {
+      mock422('NOT_FOUND');
+      await fillAndSubmit();
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent("We couldn't find this address.");
+      });
+    });
+
+    it('reveals the manual-pin Coordinates section via "Set location manually"', async () => {
+      mock422('COARSE_RESULT');
+      await fillAndSubmit();
+      await waitFor(() => screen.getByRole('alert'));
+      expect(screen.queryByLabelText('Latitude')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Set location manually'));
+      expect(screen.getByLabelText('Latitude')).toBeInTheDocument();
+      expect(screen.getByLabelText('Longitude')).toBeInTheDocument();
+    });
+
+    it('clears the error block and field marks once a COMPLETE manual pin is entered (polish b)', async () => {
+      mock422('COARSE_RESULT');
+      await fillAndSubmit();
+      await waitFor(() => screen.getByRole('alert'));
+      fireEvent.click(screen.getByText('Set location manually'));
+      // Only latitude (incomplete pin) → the error is still shown.
+      fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '-33.4521' } });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.getByLabelText('Street')).toHaveAttribute('aria-invalid', 'true');
+      // Complete the pair → the error block and the field marks disappear.
+      fireEvent.change(screen.getByLabelText('Longitude'), { target: { value: '150.6612' } });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Street')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('clears the error block when an address field is corrected', async () => {
+      mock422('COARSE_RESULT');
+      await fillAndSubmit();
+      await waitFor(() => screen.getByRole('alert'));
+      fireEvent.change(screen.getByLabelText('Street'), { target: { value: '12 George St' } });
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Street')).not.toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('blocks the submit and marks the missing coordinate when only latitude is filled (V-1)', async () => {
+      mock422('COARSE_RESULT');
+      await fillAndSubmit();
+      await waitFor(() => screen.getByRole('alert'));
+      fireEvent.click(screen.getByText('Set location manually'));
+      const mockPost = api.POST as ReturnType<typeof vi.fn>;
+      expect(mockPost).toHaveBeenCalledTimes(1); // the initial address-verification submit
+
+      // Fill ONLY latitude, then submit again — the incomplete pair must block.
+      fireEvent.change(screen.getByLabelText('Latitude'), { target: { value: '-33.4521' } });
+      fireEvent.click(screen.getByText('Create Property'));
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Longitude')).toHaveAttribute('aria-invalid', 'true');
+      });
+      expect(screen.getByText('Latitude and longitude must be provided together')).toBeInTheDocument();
+      // No second request: submission was blocked before the POST (no silent drop).
+      expect(mockPost).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('keeps the pre-filled branch under React StrictMode (no reset-effect regression)', async () => {
     mockListEndpoints({
       tenants: [{ id: 'tenant-1', name: 'Agency One' }],
@@ -258,7 +356,7 @@ describe('PropertyCreatePage', () => {
     renderPage('/properties/new?tenantId=tenant-1&branchId=branch-9');
     await waitFor(() => expect(screen.getByText('Branch Nine')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByText('Back'));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
 
     expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
   });
@@ -290,5 +388,71 @@ describe('PropertyCreatePage', () => {
     );
 
     await waitFor(() => expect(screen.getByText('Agency One')).toBeInTheDocument());
+  });
+});
+
+function LocationProbe() {
+  const loc = useLocation();
+  return <div data-testid="loc">{`${loc.pathname}${loc.search}`}</div>;
+}
+
+function PropertiesStub() {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <span>properties list</span>
+      <button type="button" onClick={() => navigate('/properties/new')}>
+        open create
+      </button>
+    </div>
+  );
+}
+
+function renderWithRoutes(initialEntries: string[]) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <SnackbarProvider>
+        <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }} initialEntries={initialEntries}>
+          <Routes>
+            <Route path="/properties" element={<PropertiesStub />} />
+            <Route path="/properties/new" element={<><PropertyCreatePage /><LocationProbe /></>} />
+          </Routes>
+        </MemoryRouter>
+      </SnackbarProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('PropertyCreatePage — Back navigation (X01)', () => {
+  // P-b — direct entry with a clean form → Back → fallback /properties.
+  it('navigates to /properties on a direct entry with a clean form', async () => {
+    const user = userEvent.setup();
+    renderWithRoutes(['/properties/new']);
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByText('properties list')).toBeInTheDocument();
+  });
+
+  // P-c — in-app history → Back returns to the previous screen.
+  it('returns to the previous screen when history exists', async () => {
+    const user = userEvent.setup();
+    renderWithRoutes(['/properties']);
+    await user.click(screen.getByRole('button', { name: 'open create' }));
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByText('properties list')).toBeInTheDocument();
+  });
+
+  // Dirty form → Back opens the discard dialog and does not navigate; Discard then navigates.
+  it('opens the discard dialog on a dirty form and navigates only on Discard', async () => {
+    const user = userEvent.setup();
+    renderWithRoutes(['/properties/new']);
+    await user.type(screen.getAllByRole('textbox')[0]!, 'Dirty');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+    expect(screen.getByTestId('loc')).toHaveTextContent('/properties/new');
+    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByText('properties list')).toBeInTheDocument();
   });
 });

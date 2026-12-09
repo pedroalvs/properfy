@@ -26,12 +26,18 @@ import {
   appointmentImportPreviewResponseSchema,
   appointmentSuburbsResponseSchema,
   appointmentExportResponseSchema,
+  appointmentFieldActivityResponseSchema,
+  MAIL_BOT_SCOPE,
 } from '@properfy/shared';
 import { createAuthMiddleware } from '../../../shared/interfaces/auth-middleware';
+import { createApiKeyAuthMiddleware } from '../../../shared/interfaces/api-key-auth-middleware';
+import { requireScopeIfMachine } from '../../../shared/interfaces/require-scope-if-machine';
+import type { IApiKeyRepository } from '../../integration/domain/api-key';
 import { ValidationError } from '../../../shared/domain/errors';
 import { success, paginated } from '../../../shared/interfaces/response';
 import type { CreateAppointmentUseCase } from '../application/use-cases/create-appointment.use-case';
 import type { GetAppointmentUseCase } from '../application/use-cases/get-appointment.use-case';
+import type { GetAppointmentFieldActivityUseCase } from '../application/use-cases/get-appointment-field-activity.use-case';
 import type { ListAppointmentsUseCase } from '../application/use-cases/list-appointments.use-case';
 import type { ListAppointmentSuburbsUseCase } from '../application/use-cases/list-appointment-suburbs.use-case';
 import type { ExportAppointmentsUseCase } from '../application/use-cases/export-appointments.use-case';
@@ -70,6 +76,7 @@ const commitAppointmentImportSchema = z.object({
 export interface AppointmentRouteContainer {
   createAppointmentUseCase: CreateAppointmentUseCase;
   getAppointmentUseCase: GetAppointmentUseCase;
+  getAppointmentFieldActivityUseCase: GetAppointmentFieldActivityUseCase;
   listAppointmentsUseCase: ListAppointmentsUseCase;
   listAppointmentSuburbsUseCase: ListAppointmentSuburbsUseCase;
   exportAppointmentsUseCase: ExportAppointmentsUseCase;
@@ -96,6 +103,12 @@ export interface AppointmentRouteContainer {
   tenantRepo: { findById(id: string): Promise<{ isActive(): boolean; settingsJson?: Record<string, unknown> } | null> };
   idempotencyService?: IIdempotencyService;
   getPortalLinkUseCase?: GetPortalLinkUseCase;
+  /**
+   * Enables the read-only machine (X-API-Key) principal on `GET /v1/appointments`
+   * for the Mail Bot integration. Optional so route tests that only exercise JWT
+   * flows need not wire it; when absent the route stays JWT-only.
+   */
+  apiKeyRepo?: Pick<IApiKeyRepository, 'findByHash' | 'touchLastUsed'>;
 }
 
 const appointmentIdParam = z.object({ appointmentId: z.string().uuid() });
@@ -125,6 +138,13 @@ export async function registerAppointmentRoutes(
       return (tenant?.settingsJson?.clUserPermissions as string[] | undefined) ?? [];
     },
   );
+
+  // Read-only routes that also accept a scoped machine (X-API-Key) principal:
+  // humans authenticate via JWT exactly as before; a Mail Bot key is honored and
+  // then gated on its scope (the scope check is a no-op for human principals).
+  const machineReadAuth = container.apiKeyRepo
+    ? [createApiKeyAuthMiddleware(container.apiKeyRepo, authenticate), requireScopeIfMachine(MAIL_BOT_SCOPE)]
+    : authenticate;
 
   // POST /v1/appointments — 201
   app.post(
@@ -156,7 +176,7 @@ export async function registerAppointmentRoutes(
   app.get(
     '/v1/appointments',
     {
-      preHandler: authenticate,
+      preHandler: machineReadAuth,
       schema: {
         querystring: listAppointmentsQuerySchema,
         response: { 200: paginatedResponseSchema(appointmentResponseSchema) },
@@ -246,6 +266,29 @@ export async function registerAppointmentRoutes(
         throw new ValidationError('Invalid appointment ID', params.error.errors);
       }
       const result = await container.getAppointmentUseCase.execute({
+        appointmentId: params.data.appointmentId,
+        actor: request.authContext!,
+      });
+      return reply.status(200).send(success(result));
+    },
+  );
+
+  // GET /v1/appointments/:appointmentId/field-activity — 200 (AM/OP/CL_*: execution + field events)
+  app.get(
+    '/v1/appointments/:appointmentId/field-activity',
+    {
+      preHandler: authenticate,
+      schema: {
+        params: z.object({ appointmentId: z.string().uuid() }),
+        response: { 200: successResponseSchema(appointmentFieldActivityResponseSchema) },
+      },
+    },
+    async (request, reply) => {
+      const params = appointmentIdParam.safeParse(request.params);
+      if (!params.success) {
+        throw new ValidationError('Invalid appointment ID', params.error.errors);
+      }
+      const result = await container.getAppointmentFieldActivityUseCase.execute({
         appointmentId: params.data.appointmentId,
         actor: request.authContext!,
       });

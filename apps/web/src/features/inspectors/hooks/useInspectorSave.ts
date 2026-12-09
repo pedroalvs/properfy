@@ -6,13 +6,45 @@ import {
   updateInspectorSchema,
   passwordFieldSchema,
   PASSWORD_REQUIREMENTS_MESSAGE,
+  ADDRESS_NOT_VERIFIED_CODE,
+  ADDRESS_NOT_VERIFIED_REASONS,
 } from '@properfy/shared';
+import type { AuState, AddressNotVerifiedReason } from '@properfy/shared';
 import { api } from '@/services/api';
 import type { InspectorFormData, InspectorFormErrors } from '../types';
 
 const REQUIRED_FIELD_MESSAGE = 'Required field';
 
 const REQUIRED_FIELDS: (keyof InspectorFormData)[] = ['name', 'email'];
+
+// F01-1: the base address is mandatory on create. number/complement are optional.
+const REQUIRED_ADDRESS_FIELDS: (keyof InspectorFormData)[] = [
+  'addressStreet',
+  'addressSuburb',
+  'addressCity',
+  'addressState',
+  'addressPostcode',
+];
+
+/**
+ * Builds the base-address payload from the flat form fields. Country is always
+ * 'AU'. On create every required field is present (validation gates it); on edit
+ * this is sent only when the operator filled the street.
+ */
+function buildBaseAddress(data: InspectorFormData) {
+  return {
+    street: data.addressStreet.trim(),
+    number: data.addressNumber.trim() || undefined,
+    complement: data.addressComplement.trim() || undefined,
+    suburb: data.addressSuburb.trim(),
+    city: data.addressCity.trim(),
+    // The SelectInput only offers AU_STATES values; cast to the contract's literal
+    // union (empty is blocked by required validation on create). Backend re-validates.
+    state: data.addressState.trim() as AuState,
+    postcode: data.addressPostcode.trim(),
+    country: 'AU' as const,
+  };
+}
 
 /**
  * createInspectorSchema with `password` removed, for the structural parse below.
@@ -74,6 +106,21 @@ export interface SaveResult {
   success: boolean;
   error?: string;
   errorCode?: string;
+  /** 422 ADDRESS_NOT_VERIFIED (V-3): the reason, so the drawer shows the matching copy + marks the base-address fields. */
+  addressNotVerified?: AddressNotVerifiedReason;
+  /** True when the inspector saved but the base address could not be checked (provider down, V4). */
+  baseGeocodeFailed?: boolean;
+}
+
+/** Read a 422 ADDRESS_NOT_VERIFIED reason off the error envelope, if present. */
+function readAddressNotVerified(error: unknown): AddressNotVerifiedReason | undefined {
+  const envelope = (error as { error?: { code?: string; details?: unknown } } | undefined)?.error;
+  if (envelope?.code !== ADDRESS_NOT_VERIFIED_CODE) return undefined;
+  const details = Array.isArray(envelope.details) ? envelope.details : [];
+  const reason = (details[0] as { reason?: string } | undefined)?.reason;
+  return ADDRESS_NOT_VERIFIED_REASONS.includes(reason as AddressNotVerifiedReason)
+    ? (reason as AddressNotVerifiedReason)
+    : undefined;
 }
 
 export interface UseInspectorSaveReturn {
@@ -90,6 +137,12 @@ export function useInspectorSave(): UseInspectorSaveReturn {
     const errors: InspectorFormErrors = {};
 
     Object.assign(errors, validateRequired(data, REQUIRED_FIELDS));
+
+    // F01-1: base address is mandatory on create (never removable, so edit does
+    // not force it — an omitted address keeps the stored one).
+    if (_mode === 'create') {
+      Object.assign(errors, validateRequired(data, REQUIRED_ADDRESS_FIELDS));
+    }
 
     const emailError = validateEmail(data.email);
     if (emailError) errors.email = emailError;
@@ -140,8 +193,15 @@ export function useInspectorSave(): UseInspectorSaveReturn {
         blockedClients: data.blockedClients,
       };
 
+      // Base address: always sent on create (required); on edit sent only when the
+      // operator filled the street, since the base can be changed but not removed.
+      const baseAddress = buildBaseAddress(data);
+      const editAddress = data.addressStreet.trim() ? baseAddress : undefined;
+
       type ApiErrorEnvelope = { error?: { code?: string; message?: string } };
+      type InspectorEnvelope = { data?: { baseGeocodeFailed?: boolean } };
       let apiError: ApiErrorEnvelope | undefined;
+      let baseGeocodeFailed: boolean | undefined;
       if (inspectorId) {
         // Clearing a field must send an explicit `null`, not the `undefined` that
         // `sharedFields` carries: `undefined` is dropped from the JSON body, which
@@ -155,7 +215,7 @@ export function useInspectorSave(): UseInspectorSaveReturn {
         // Deliberately excludes `password`: updateInspectorSchema is a plain
         // z.object, so it would be silently stripped server-side — putting a
         // plaintext password on the wire with no error to signal it.
-        const { error } = await api.PATCH('/v1/inspectors/{inspectorId}', {
+        const { data: responseData, error } = await api.PATCH('/v1/inspectors/{inspectorId}', {
           params: { path: { inspectorId } },
           body: {
             ...sharedFields,
@@ -167,24 +227,29 @@ export function useInspectorSave(): UseInspectorSaveReturn {
             insuranceExpiresAt: data.insuranceExpiresAt || null,
             policeCheckFileKey: data.policeCheckFileKey?.trim() || null,
             policeCheckExpiresAt: data.policeCheckExpiresAt || null,
+            ...(editAddress ? { address: editAddress } : {}),
           },
         });
         apiError = error as ApiErrorEnvelope | undefined;
+        baseGeocodeFailed = (responseData as InspectorEnvelope | undefined)?.data?.baseGeocodeFailed;
       } else {
-        const { error } = await api.POST('/v1/inspectors', {
-          body: { ...sharedFields, password: data.password },
+        const { data: responseData, error } = await api.POST('/v1/inspectors', {
+          body: { ...sharedFields, password: data.password, address: baseAddress },
         });
         apiError = error as ApiErrorEnvelope | undefined;
+        baseGeocodeFailed = (responseData as InspectorEnvelope | undefined)?.data?.baseGeocodeFailed;
       }
 
       if (apiError) {
+        const addressNotVerified = readAddressNotVerified(apiError);
+        if (addressNotVerified) return { success: false, addressNotVerified };
         const code = apiError?.error?.code ?? 'UNKNOWN';
         const message = apiError?.error?.message ?? 'Request failed';
         return { success: false, error: message, errorCode: code };
       }
 
       await queryClient.invalidateQueries({ queryKey: ['inspectors'] });
-      return { success: true };
+      return { success: true, baseGeocodeFailed };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to save';
       return { success: false, error: message };

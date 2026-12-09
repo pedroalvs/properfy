@@ -4,8 +4,7 @@ import type { CreateNotificationUseCase } from '../../../notification/applicatio
 import type { IAppointmentRepository } from '../../../appointment/domain/appointment.repository';
 import type { IUserManagementRepository } from '../../../user/domain/user-management.repository';
 import type { Logger } from '../../../../shared/infrastructure/logger';
-
-const STUCK_THRESHOLD_HOURS = 6;
+import { STUCK_THRESHOLD_HOURS } from '../../domain/stuck-execution';
 
 /** One alert per execution per cool-off window — the cron runs hourly, alerting hourly is noise. */
 const ALERT_COOLOFF_HOURS = 24;
@@ -47,9 +46,7 @@ export class NotifyStuckInspectionsWorker {
 
     // Platform alert: fan out to every active OP/AM account rather than a
     // hardcoded inbox. Fetched once per run — the list does not vary per execution.
-    const recipients = (await this.userManagementRepo.findActiveByRoles(['OP', 'AM'])).map(
-      (user) => user.email,
-    );
+    const recipients = await this.userManagementRepo.findActiveByRoles(['OP', 'AM']);
     if (recipients.length === 0) {
       this.logger.error(
         { stuckCount: stuckExecutions.length },
@@ -108,19 +105,25 @@ export class NotifyStuckInspectionsWorker {
             this.createNotificationUseCase.execute({
               tenantId: appointmentResult.appointment.tenantId,
               appointmentId: execution.appointmentId,
-              recipient,
+              recipient: recipient.email,
               channel: 'EMAIL',
               templateCode: 'INSPECTION_STUCK_ALERT',
               payloadJson,
             }),
           ),
         );
-        for (const [index, settled] of results.entries()) {
-          if (settled.status === 'rejected') {
+        for (const [index, recipient] of recipients.entries()) {
+          const settled = results[index];
+          if (settled?.status === 'rejected') {
+            // Never log the raw recipient email (PII that the per-subject erasure
+            // workflow cannot reach once buried in log text). The userId plus the
+            // index/count is enough to diagnose which send failed.
             this.logger.error(
               {
                 appointmentId: execution.appointmentId,
-                recipient: recipients[index],
+                userId: recipient.id,
+                index,
+                recipientCount: recipients.length,
                 error: settled.reason,
               },
               'Failed to create stuck inspection alert for recipient',

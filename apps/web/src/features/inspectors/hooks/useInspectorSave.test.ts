@@ -33,6 +33,13 @@ const VALID_CREATE_DATA: InspectorFormData = {
   confirmPassword: VALID_PASSWORD,
   phone: '11999999999',
   status: '',
+  addressStreet: '1 George St',
+  addressNumber: '',
+  addressComplement: '',
+  addressSuburb: 'Sydney',
+  addressCity: 'Sydney',
+  addressState: 'NSW',
+  addressPostcode: '2000',
   regionIds: [],
   serviceTypes: '123e4567-e89b-12d3-a456-426614174000',
   fullName: '',
@@ -93,6 +100,29 @@ describe('useInspectorSave', () => {
     expect(Object.keys(errors)).toHaveLength(0);
   });
 
+  it('validate flags the base address as required on create (F01-1)', () => {
+    const wrapper = createQueryWrapper();
+    const { result } = renderHook(() => useInspectorSave(), { wrapper });
+    const errors = result.current.validate(
+      { ...VALID_CREATE_DATA, addressStreet: '', addressSuburb: '', addressCity: '', addressState: '', addressPostcode: '' },
+      'create',
+    );
+    expect(errors.addressStreet).toBeDefined();
+    expect(errors.addressSuburb).toBeDefined();
+    expect(errors.addressState).toBeDefined();
+    expect(errors.addressPostcode).toBeDefined();
+  });
+
+  it('validate does not require the base address on edit (F01-1: changeable, not removable)', () => {
+    const wrapper = createQueryWrapper();
+    const { result } = renderHook(() => useInspectorSave(), { wrapper });
+    const errors = result.current.validate(
+      { ...EMPTY_INSPECTOR_FORM, name: 'X', email: 'x@y.com' },
+      'edit',
+    );
+    expect(errors.addressStreet).toBeUndefined();
+  });
+
   it('save returns success on create', async () => {
     const wrapper = createQueryWrapper();
     const { result } = renderHook(() => useInspectorSave(), { wrapper });
@@ -107,6 +137,7 @@ describe('useInspectorSave', () => {
       body: expect.objectContaining({
         serviceTypes: [{ serviceTypeId: '123e4567-e89b-12d3-a456-426614174000', certified: false }],
         password: VALID_PASSWORD,
+        address: expect.objectContaining({ street: '1 George St', suburb: 'Sydney', state: 'NSW', postcode: '2000', country: 'AU' }),
       }),
     });
   });
@@ -285,6 +316,69 @@ describe('useInspectorSave', () => {
     expect(saveResult?.success).toBe(false);
     expect(saveResult?.errorCode).toBe('INSPECTOR_EMAIL_CONFLICT');
     expect(saveResult?.error).toBe('An inspector with this email already exists');
+  });
+
+  it('returns the ADDRESS_NOT_VERIFIED reason on a 422 create (V-3)', async () => {
+    mockPost.mockResolvedValueOnce({
+      error: {
+        error: {
+          code: 'ADDRESS_NOT_VERIFIED',
+          message: 'The address could not be verified.',
+          details: [{ field: 'address', reason: 'COARSE_RESULT' }],
+        },
+      },
+    });
+
+    const wrapper = createQueryWrapper();
+    const { result } = renderHook(() => useInspectorSave(), { wrapper });
+
+    let saveResult: Awaited<ReturnType<typeof result.current.save>> | undefined;
+    await act(async () => {
+      saveResult = await result.current.save(VALID_CREATE_DATA);
+    });
+
+    expect(saveResult?.success).toBe(false);
+    expect(saveResult?.addressNotVerified).toBe('COARSE_RESULT');
+    // A rejection is not an email conflict / generic error.
+    expect(saveResult?.errorCode).toBeUndefined();
+  });
+
+  it('returns the ADDRESS_NOT_VERIFIED reason on a 422 edit (V-3)', async () => {
+    mockPatch.mockResolvedValueOnce({
+      error: {
+        error: {
+          code: 'ADDRESS_NOT_VERIFIED',
+          message: 'The address could not be verified.',
+          details: [{ field: 'address', reason: 'NOT_FOUND' }],
+        },
+      },
+    });
+
+    const wrapper = createQueryWrapper();
+    const { result } = renderHook(() => useInspectorSave(), { wrapper });
+
+    let saveResult: Awaited<ReturnType<typeof result.current.save>> | undefined;
+    await act(async () => {
+      saveResult = await result.current.save(VALID_CREATE_DATA, 'insp-01');
+    });
+
+    expect(saveResult?.success).toBe(false);
+    expect(saveResult?.addressNotVerified).toBe('NOT_FOUND');
+  });
+
+  it('surfaces baseGeocodeFailed from the create response (V4 provider down)', async () => {
+    mockPost.mockResolvedValueOnce({ data: { data: { id: 'new-insp', baseGeocodeFailed: true } } });
+
+    const wrapper = createQueryWrapper();
+    const { result } = renderHook(() => useInspectorSave(), { wrapper });
+
+    let saveResult: Awaited<ReturnType<typeof result.current.save>> | undefined;
+    await act(async () => {
+      saveResult = await result.current.save(VALID_CREATE_DATA);
+    });
+
+    expect(saveResult?.success).toBe(true);
+    expect(saveResult?.baseGeocodeFailed).toBe(true);
   });
 
   it('isSaving is true during save operation', async () => {

@@ -3,8 +3,10 @@ import { useLocation } from 'react-router-dom';
 import { UserRole } from '@properfy/shared';
 import { cn } from '@properfy/frontend-standards';
 import { useAuth } from '@/hooks/useAuth';
+import { usePermissions } from '@/hooks/usePermissions';
 import { SidebarItem } from './SidebarItem';
 import { SidebarSubmenu } from './SidebarSubmenu';
+import { SidebarCreateButton } from './SidebarCreateButton';
 import { SidebarUser } from './SidebarUser';
 import { SidebarUserMenu } from './SidebarUserMenu';
 
@@ -23,17 +25,54 @@ interface NavItem {
   roles?: string[];
   /** 031 — additional CL_USER flag gate (only applies to CL_USER; others pass). */
   flag?: string;
+  /**
+   * When a group has exactly one visible child, collapse it to a plain item pointing at that
+   * child. Used only by the Dashboard group so the INSP (Overview only) sees a plain "Dashboard"
+   * link while other roles see the group.
+   */
+  collapseIfSingle?: boolean;
 }
 
-const NAV_ITEMS: NavItem[] = [
-  // Dashboard is the cluster's single sidebar entry — Analytics and Inspector
-  // Workload are reached from the dashboard screens' own header actions, with
-  // the same role gating as their route guards.
-  { icon: 'mdi-view-dashboard-outline', label: 'Dashboard', to: '/dashboard' },
-  // Map-first navigation: the map is the single entry point for appointments
-  // and service groups. The lists are reached from the map's "List view"
-  // toggle (appointments mode -> /appointments, groups mode -> /service-groups).
+export const NAV_ITEMS: NavItem[] = [
+  // Dashboard panel group. Canonical child order (operations first, then analysis):
+  // Overview · Live Day (F05) · Inspector notices (F02) · Analytics · Workload ·
+  // Inspector performance (F07) · Goals & rewards (F08). Later features insert their child at
+  // its position; X01 ships only Overview, Analytics and Workload. Each child's roles mirror
+  // its route AuthGuard exactly; collapseIfSingle gives a plain "Dashboard" link to a role that
+  // can see only one child (INSP).
+  {
+    icon: 'mdi-view-dashboard-outline',
+    label: 'Dashboard',
+    collapseIfSingle: true,
+    submenu: [
+      { icon: 'mdi-view-dashboard-outline', label: 'Overview', to: '/dashboard' },
+      { icon: 'mdi-map-clock-outline', label: 'Live Day', to: '/live-day', roles: [UserRole.AM, UserRole.OP] },
+      { icon: 'mdi-bullhorn-outline', label: 'Inspector notices', to: '/inspector-notices', roles: [UserRole.AM, UserRole.OP] },
+      { icon: 'mdi-chart-line', label: 'Analytics', to: '/analytics', roles: [UserRole.AM, UserRole.OP, UserRole.CL_ADMIN, UserRole.CL_USER] },
+      { icon: 'mdi-account-clock-outline', label: 'Workload', to: '/inspector-workload', roles: [UserRole.AM, UserRole.OP] },
+      { icon: 'mdi-podium', label: 'Inspector performance', to: '/inspector-performance', roles: [UserRole.AM, UserRole.OP] },
+      { icon: 'mdi-trophy-outline', label: 'Goals & rewards', to: '/goals-rewards', roles: [UserRole.AM, UserRole.OP] },
+    ],
+  },
+  // The map is a visual entry point for appointments and service groups (its
+  // "List view" toggle links to /appointments and /service-groups); the
+  // Appointments group below gives those lists a direct sidebar route too.
   { icon: 'mdi-map-outline', label: 'Map', to: '/map', roles: [UserRole.AM, UserRole.OP, UserRole.CL_ADMIN, UserRole.CL_USER] },
+  // Appointments group. Children mirror their route AuthGuard exactly: Appointments
+  // (all 4 agency roles) and Service Groups (AM/OP only). No `roles` on the group so
+  // CL_* keep access; collapseIfSingle gives CL_* a plain "Appointments" link (they
+  // see only that child) while AM/OP get the flyout with both.
+  {
+    icon: 'mdi-calendar-check-outline',
+    label: 'Appointments',
+    collapseIfSingle: true,
+    submenu: [
+      { icon: 'mdi-calendar-check-outline', label: 'Appointments', to: '/appointments', roles: [UserRole.AM, UserRole.OP, UserRole.CL_ADMIN, UserRole.CL_USER] },
+      { icon: 'mdi-folder-multiple-outline', label: 'Service Groups', to: '/service-groups', roles: [UserRole.AM, UserRole.OP] },
+      // External report "awaiting sync" ops worklist (#8), AM/OP only.
+      { icon: 'mdi-cloud-sync-outline', label: 'Awaiting sync', to: '/report-sync-pending', roles: [UserRole.AM, UserRole.OP] },
+    ],
+  },
   { icon: 'mdi-home-city-outline', label: 'Properties', to: '/properties' },
   // Unified contacts registry (specs 022 + 023). The legacy /tenant-contacts
   // confirmation board was retired in 023; per-appointment confirmation
@@ -47,11 +86,12 @@ const NAV_ITEMS: NavItem[] = [
     submenu: [
       { icon: 'mdi-domain', label: 'Agencies', to: '/tenants', roles: [UserRole.AM, UserRole.OP] },
       { icon: 'mdi-badge-account-outline', label: 'Inspectors', to: '/inspectors', roles: [UserRole.AM, UserRole.OP] },
+      // Inspector document review queue (D-#27), right after Inspectors — AM/OP only.
+      { icon: 'mdi-file-document-check-outline', label: 'Inspector documents', to: '/inspector-documents', roles: [UserRole.AM, UserRole.OP] },
       { icon: 'mdi-apps', label: 'Apps', to: '/apps', roles: [UserRole.AM, UserRole.OP] },
       { icon: 'mdi-shield-account-outline', label: 'Users', to: '/users', roles: [UserRole.AM, UserRole.OP] },
     ],
   },
-  { icon: 'mdi-store-outline', label: 'Marketplace', to: '/marketplace', roles: [UserRole.INSP] },
   { icon: 'mdi-calendar-clock-outline', label: 'Availability', to: '/availability-slots', roles: [UserRole.AM, UserRole.OP] },
   { icon: 'mdi-bank-outline', label: 'Financial', to: '/financial', roles: [UserRole.AM, UserRole.OP] },
   // 031 — Agency financial surface: CL_ADMIN always; CL_USER gated by `view_financials`.
@@ -69,16 +109,18 @@ const NAV_ITEMS: NavItem[] = [
       { icon: 'mdi-currency-usd', label: 'Pricing Rules', to: '/pricing-rules' },
       { icon: 'mdi-email-outline', label: 'Notification Templates', to: '/notification-templates' },
       { icon: 'mdi-connection', label: 'Integrations', to: '/integrations', roles: [UserRole.AM] },
+      // Platform-wide settings (F03) — AM/OP, inherits the group's roles.
+      { icon: 'mdi-tune-vertical', label: 'Platform Settings', to: '/platform-settings' },
     ],
   },
   // CL_ADMIN audit access shipped with feature 020 (011#GAP-002).
   { icon: 'mdi-history', label: 'Audit Logs', to: '/audit-logs', roles: [UserRole.AM, UserRole.OP, UserRole.CL_ADMIN] },
 ];
 
-function filterNavItems(
+export function filterNavItems(
   items: NavItem[],
   role: string | undefined,
-  clUserPermissions: string[] | undefined,
+  clUserPermissions?: string[],
 ): NavItem[] {
   const flagOk = (item: NavItem): boolean => {
     if (!item.flag) return true;
@@ -93,7 +135,12 @@ function filterNavItems(
       const filteredSubmenu = item.submenu.filter(
         (sub) => !sub.roles || (role && sub.roles.includes(role)),
       );
-      if (filteredSubmenu.length === 0) return null;
+      const [firstChild] = filteredSubmenu;
+      if (!firstChild) return null;
+      // A collapseIfSingle group with one visible child becomes a plain item pointing at it.
+      if (filteredSubmenu.length === 1 && item.collapseIfSingle) {
+        return { icon: item.icon, label: item.label, to: firstChild.to };
+      }
       return { ...item, submenu: filteredSubmenu };
     })
     .filter(Boolean) as NavItem[];
@@ -102,11 +149,20 @@ function filterNavItems(
 interface SidebarProps {
   mobile?: boolean;
   onNavigate?: () => void;
+  /**
+   * F10: unseen-issue counts for the amber dots. Owned by AppShell (so Sidebar
+   * stays presentational and query-free); absent in isolation → no dots.
+   */
+  unseenCounts?: { appointments: number; properties: number };
 }
 
-export function Sidebar({ mobile = false, onNavigate }: SidebarProps) {
+export function Sidebar({ mobile = false, onNavigate, unseenCounts }: SidebarProps) {
   const { user } = useAuth();
+  const { canPerform } = usePermissions();
   const { pathname } = useLocation();
+  // The "New Appointment" CTA (ghost circle at the top of the rail) is an action,
+  // not a nav destination; same gate as the list/board create triggers.
+  const canCreateAppointment = canPerform('appointment.create');
   const clFlagsKey = (user?.clUserPermissions ?? []).join(',');
   const visibleItems = useMemo(
     () => filterNavItems(NAV_ITEMS, user?.role, user?.clUserPermissions),
@@ -115,6 +171,15 @@ export function Sidebar({ mobile = false, onNavigate }: SidebarProps) {
     [user?.role, clFlagsKey],
   );
   const isMapRoute = pathname.includes('/map');
+
+  // F10: amber dots for unseen issues. Appointment issues → Map (the appointments
+  // map surface, kept here deliberately); property-only issues → Properties.
+  const badgeFor = (to?: string): number | undefined => {
+    if (!unseenCounts) return undefined;
+    if (to === '/map') return unseenCounts.appointments;
+    if (to === '/properties') return unseenCounts.properties;
+    return undefined;
+  };
 
   return (
     <aside
@@ -137,6 +202,12 @@ export function Sidebar({ mobile = false, onNavigate }: SidebarProps) {
       </div>
 
       <nav className={cn('flex flex-1 flex-col', mobile ? 'gap-3 overflow-y-auto px-3 py-4' : 'items-center gap-1 overflow-y-auto py-4 min-h-0')}>
+        {canCreateAppointment && (
+          <>
+            <SidebarCreateButton mobile={mobile} onNavigate={onNavigate} />
+            {!mobile && <span className="my-1 h-px w-8 bg-border-subtle" aria-hidden="true" />}
+          </>
+        )}
         {visibleItems.map((item) =>
           item.submenu ? (
             <SidebarSubmenu
@@ -155,6 +226,7 @@ export function Sidebar({ mobile = false, onNavigate }: SidebarProps) {
               to={item.to!}
               mobile={mobile}
               onNavigate={onNavigate}
+              badge={badgeFor(item.to)}
             />
           ),
         )}

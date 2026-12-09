@@ -34,6 +34,16 @@ const AccessDeniedPage = lazyRetry(() =>
 const DeactivatedPage = lazyRetry(() =>
   import('@/features/auth/pages/DeactivatedPage').then((module) => ({ default: module.DeactivatedPage })),
 );
+const TodayLayout = lazyRetry(() =>
+  import('@/features/today/pages/TodayLayout').then((module) => ({
+    default: module.TodayLayout,
+  })),
+);
+const RoutePage = lazyRetry(() =>
+  import('@/features/day-plan/pages/RoutePage').then((module) => ({
+    default: module.RoutePage,
+  })),
+);
 const ScheduleLayout = lazyRetry(() =>
   import('@/features/schedule/pages/ScheduleLayout').then((module) => ({
     default: module.ScheduleLayout,
@@ -52,6 +62,11 @@ const ExecutionPage = lazyRetry(() =>
 const MarketplacePage = lazyRetry(() =>
   import('@/features/offers/pages/MarketplacePage').then((module) => ({
     default: module.MarketplacePage,
+  })),
+);
+const ReportSyncPendingPage = lazyRetry(() =>
+  import('@/features/report-sync/pages/ReportSyncPendingPage').then((module) => ({
+    default: module.ReportSyncPendingPage,
   })),
 );
 const ProfileLayout = lazyRetry(() =>
@@ -79,9 +94,19 @@ const ProfileSettingsPage = lazyRetry(() =>
     default: module.ProfileSettingsPage,
   })),
 );
+const AnnouncementsTrampoline = lazyRetry(() =>
+  import('@/features/announcements/pages/AnnouncementsTrampoline').then((module) => ({
+    default: module.AnnouncementsTrampoline,
+  })),
+);
 const EarningsPage = lazyRetry(() =>
   import('@/features/earnings/pages/EarningsPage').then((module) => ({
     default: module.EarningsPage,
+  })),
+);
+const ChallengesPage = lazyRetry(() =>
+  import('@/features/challenges/pages/ChallengesPage').then((module) => ({
+    default: module.ChallengesPage,
   })),
 );
 const RequestInvoicePage = lazyRetry(() =>
@@ -116,8 +141,7 @@ function lazyElement(Component: ComponentType) {
   );
 }
 
-export const router = createBrowserRouter(
-  [
+export const routes: Parameters<typeof createBrowserRouter>[0] = [
     {
       path: '/login',
       element: lazyElement(LoginPage),
@@ -147,7 +171,17 @@ export const router = createBrowserRouter(
             {
               element: <PwaLayout />,
               children: [
-                { index: true, element: <Navigate to="/schedule" replace /> },
+                { index: true, element: <Navigate to="/today" replace /> },
+                {
+                  path: 'today',
+                  element: lazyElement(TodayLayout),
+                  handle: { wide: true },
+                  children: [
+                    { index: true, element: null },
+                    { path: 'route', element: lazyElement(RoutePage) },
+                    { path: 'route/:date', element: lazyElement(RoutePage) },
+                  ],
+                },
                 {
                   path: 'schedule',
                   element: lazyElement(ScheduleLayout),
@@ -158,6 +192,17 @@ export const router = createBrowserRouter(
                   ],
                 },
                 { path: 'marketplace', element: lazyElement(MarketplacePage), handle: { wide: true } },
+                { path: 'report-sync', element: lazyElement(ReportSyncPendingPage) },
+                // The Announcements inbox is a modal (opened by the header bell / More
+                // tile). These flat routes are push deep-link trampolines: the service
+                // worker still targets /profile/announcements[/:noticeId] (shared allowlist
+                // unchanged); they open the modal and redirect to /today. Kept OUT of the
+                // ProfileLayout children so the trampoline never flashes the two-pane shell.
+                { path: 'profile/announcements', element: lazyElement(AnnouncementsTrampoline) },
+                {
+                  path: 'profile/announcements/:noticeId',
+                  element: lazyElement(AnnouncementsTrampoline),
+                },
                 { path: 'earnings', element: lazyElement(EarningsPage), handle: { wide: true } },
                 { path: 'earnings/request-invoice', element: lazyElement(RequestInvoicePage) },
                 {
@@ -175,6 +220,7 @@ export const router = createBrowserRouter(
                   handle: { wide: true },
                   children: [
                     { index: true, element: null },
+                    { path: 'challenges', element: lazyElement(ChallengesPage) },
                     { path: 'availability', element: lazyElement(ProfileAvailabilityPage) },
                     { path: 'documents', element: lazyElement(ProfileDocumentsPage) },
                     { path: 'account', element: lazyElement(ProfileAccountPage) },
@@ -191,12 +237,12 @@ export const router = createBrowserRouter(
     },
     {
       path: '*',
-      element: <Navigate to="/schedule" replace />,
+      element: <Navigate to="/today" replace />,
     },
-  ],
-  {
-    future: {
-      v7_relativeSplatPath: true,
-    },
+];
+
+export const router = createBrowserRouter(routes, {
+  future: {
+    v7_relativeSplatPath: true,
   },
-);
+});

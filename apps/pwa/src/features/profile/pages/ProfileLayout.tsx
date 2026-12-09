@@ -9,7 +9,9 @@ import { ProfilePage } from './ProfilePage';
  */
 export function ProfileLayout() {
   const navigate = useNavigate();
-  const hasSelection = useMatch('/profile/:section') !== null;
+  // A selection is any sub-route under /profile (the `/*` splat also covers a deeper
+  // sub-detail), which opens the detail pane in the wide layout.
+  const hasSelection = useMatch('/profile/:section/*') !== null;
 
   return (
     <TwoPaneLayout

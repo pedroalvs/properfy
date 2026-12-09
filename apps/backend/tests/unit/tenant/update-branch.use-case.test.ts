@@ -11,6 +11,11 @@ import {
   BranchNameConflictError,
 } from '../../../src/modules/tenant/domain/tenant.errors';
 import { ForbiddenError } from '../../../src/shared/domain/errors';
+import { MapboxPermanentGeocodingUnavailableError } from '../../../src/modules/property/domain/geocoding.service';
+
+function makeLogger() {
+  return { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), fatal: vi.fn(), trace: vi.fn(), child: vi.fn() };
+}
 
 function makeTenant(
   overrides: Partial<ConstructorParameters<typeof TenantEntity>[0]> = {},
@@ -226,5 +231,247 @@ describe('UpdateBranchUseCase', () => {
         actor: makeActor(),
       }),
     ).rejects.toThrow(BranchNotFoundError);
+  });
+
+  describe('permanent geocoding (X02-1, dec. 20)', () => {
+    const OLD_ADDRESS = {
+      street: '1 Main St',
+      suburb: 'Parramatta',
+      state: 'NSW',
+      postcode: '2150',
+      country: 'AU',
+      latitude: -33.81,
+      longitude: 151.0,
+    };
+
+    function updatePayload() {
+      return vi.mocked(branchRepo.update).mock.calls[0]![2] as Record<string, unknown>;
+    }
+
+    beforeEach(() => {
+      vi.mocked(tenantRepo.findById).mockResolvedValue(makeTenant());
+    });
+
+    it('1. geocodes when the address changes', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      const geocoder = { geocode: vi.fn().mockResolvedValue({ lat: -34.0, lng: 151.5 }) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await uc.execute({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        data: { address: { street: '99 Other St', suburb: 'Newtown', state: 'NSW', postcode: '2042', country: 'AU' } },
+        actor: makeActor(),
+      });
+
+      expect(geocoder.geocode).toHaveBeenCalledTimes(1);
+      const payload = updatePayload();
+      expect(payload.addressJson).toMatchObject({ street: '99 Other St', latitude: -34.0, longitude: 151.5 });
+      expect(payload.geocodedPermanentlyAt).toBeInstanceOf(Date);
+    });
+
+    it('2. keeps stored coordinates (copied) without calling Mapbox when the address is unchanged and a marker exists', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      const geocoder = { geocode: vi.fn() };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      const sameAddressDifferentCase = {
+        street: '1 MAIN ST',
+        suburb: 'Parramatta',
+        city: 'Parramatta',
+        state: 'nsw',
+        postcode: '2150',
+        country: 'au',
+      };
+      await uc.execute({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        data: { address: sameAddressDifferentCase },
+        actor: makeActor(),
+      });
+
+      expect(geocoder.geocode).not.toHaveBeenCalled();
+      const payload = updatePayload();
+      expect(payload.addressJson).toEqual({ ...sameAddressDifferentCase, latitude: -33.81, longitude: 151.0 });
+      expect('geocodedPermanentlyAt' in payload).toBe(false);
+    });
+
+    it('3. geocodes when the address is unchanged but the marker is null (legacy)', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: null }),
+      );
+      const geocoder = { geocode: vi.fn().mockResolvedValue({ lat: -33.81, lng: 151.0 }) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await uc.execute({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        data: { address: { street: '1 Main St', suburb: 'Parramatta', state: 'NSW', postcode: '2150', country: 'AU' } },
+        actor: makeActor(),
+      });
+
+      expect(geocoder.geocode).toHaveBeenCalledTimes(1);
+      expect(updatePayload().geocodedPermanentlyAt).toBeInstanceOf(Date);
+    });
+
+    it('3b. V10: editing another field on a legacy branch (null marker, unlocatable address) with the SAME address saves without coords, never 422', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ name: 'Old Name', addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: null }),
+      );
+      // The drawer resends the address unchanged; the permanent geocoder still can't
+      // locate it (coarse). This must not block a name/email edit.
+      const geocoder = { geocode: vi.fn().mockResolvedValue({ lat: -33.81, lng: 151.0, placeType: 'place', relevance: 0.6 }) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await expect(
+        uc.execute({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          data: {
+            name: 'New Name',
+            address: { street: '1 Main St', suburb: 'Parramatta', state: 'NSW', postcode: '2150', country: 'AU' },
+          },
+          actor: makeActor(),
+        }),
+      ).resolves.toBeDefined();
+
+      const payload = updatePayload();
+      expect(payload.name).toBe('New Name');
+      expect(payload.addressJson).not.toHaveProperty('latitude');
+      expect(payload.geocodedPermanentlyAt).toBeNull();
+    });
+
+    it('3c. O-9: a no-COUNTRY legacy branch re-sent with country AU is unchanged → recovery geocode, no 422', async () => {
+      // Legacy address_json without a country (the real DEV shape). The drawer
+      // re-sends it with country 'AU' (branchAddressSchema default). The fixed
+      // isSameGeocodingAddress treats these as the SAME address, so a coarse
+      // recovery result saves without coordinates instead of 422-ing the edit.
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({
+          addressJson: { street: '45 Pacific Hwy', suburb: 'North Sydney', state: 'NSW', postcode: '2060' },
+          geocodedPermanentlyAt: null,
+        }),
+      );
+      const geocoder = { geocode: vi.fn().mockResolvedValue({ lat: -33.84, lng: 151.2, placeType: 'place', relevance: 0.6 }) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await expect(
+        uc.execute({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          data: {
+            name: 'Renamed',
+            address: { street: '45 Pacific Hwy', suburb: 'North Sydney', city: 'North Sydney', state: 'NSW', postcode: '2060', country: 'AU' },
+          },
+          actor: makeActor(),
+        }),
+      ).resolves.toBeDefined();
+
+      // Recovery still ATTEMPTS to locate (no stored marker), but the unchanged
+      // address is never rejected with a 422.
+      expect(geocoder.geocode).toHaveBeenCalledTimes(1);
+      const payload = updatePayload();
+      expect(payload.addressJson).not.toHaveProperty('latitude');
+      expect(payload.geocodedPermanentlyAt).toBeNull();
+    });
+
+    it('4. does not geocode or touch address when only the name changes', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      vi.mocked(branchRepo.findByName).mockResolvedValue(null);
+      const geocoder = { geocode: vi.fn() };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await uc.execute({ tenantId: 'tenant-1', branchId: 'branch-1', data: { name: 'Renamed' }, actor: makeActor() });
+
+      expect(geocoder.geocode).not.toHaveBeenCalled();
+      const payload = updatePayload();
+      expect('addressJson' in payload).toBe(false);
+      expect('geocodedPermanentlyAt' in payload).toBe(false);
+    });
+
+    it('5. rejects with 422 NOT_FOUND and writes nothing when a changed address returns null (V-2)', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      const geocoder = { geocode: vi.fn().mockResolvedValue(null) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await expect(
+        uc.execute({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          data: { address: { street: '99 Other St', suburb: 'Newtown', state: 'NSW', postcode: '2042', country: 'AU' } },
+          actor: makeActor(),
+        }),
+      ).rejects.toMatchObject({ code: 'ADDRESS_NOT_VERIFIED', statusCode: 422, details: [{ reason: 'NOT_FOUND' }] });
+      expect(branchRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('5b. rule A: a changed address returning a coarse result rejects with 422 COARSE_RESULT, writes nothing (V-2)', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      const geocoder = { geocode: vi.fn().mockResolvedValue({ lat: -33.8, lng: 151.2, placeType: 'postcode', relevance: 0.522 }) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await expect(
+        uc.execute({
+          tenantId: 'tenant-1',
+          branchId: 'branch-1',
+          data: { address: { street: '99 Other St', suburb: 'Newtown', state: 'NSW', postcode: '2042', country: 'AU' } },
+          actor: makeActor(),
+        }),
+      ).rejects.toMatchObject({ code: 'ADDRESS_NOT_VERIFIED', statusCode: 422, details: [{ reason: 'COARSE_RESULT' }] });
+      expect(branchRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('5c. rule A: a confident address (>=0.8) still stores coordinates', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      const geocoder = { geocode: vi.fn().mockResolvedValue({ lat: -33.868, lng: 151.209, placeType: 'address', relevance: 0.894, suburb: 'Newtown' }) };
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, makeLogger() as never);
+
+      await uc.execute({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        data: { address: { street: '99 Other St', suburb: 'Newtown', state: 'NSW', postcode: '2042', country: 'AU' } },
+        actor: makeActor(),
+      });
+
+      const payload = updatePayload();
+      expect(payload.addressJson).toMatchObject({ latitude: -33.868, longitude: 151.209 });
+      expect(payload.geocodedPermanentlyAt).toBeInstanceOf(Date);
+    });
+
+    it('6. drops the coordinate and nulls the marker on an account error (changed address)', async () => {
+      vi.mocked(branchRepo.findById).mockResolvedValue(
+        makeBranch({ addressJson: { ...OLD_ADDRESS }, geocodedPermanentlyAt: new Date() }),
+      );
+      const geocoder = { geocode: vi.fn().mockRejectedValue(new MapboxPermanentGeocodingUnavailableError()) };
+      const logger = makeLogger();
+      const uc = new UpdateBranchUseCase(tenantRepo, branchRepo, auditService, undefined, geocoder as never, logger as never);
+
+      await uc.execute({
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        data: { address: { street: '99 Other St', suburb: 'Newtown', state: 'NSW', postcode: '2042', country: 'AU' } },
+        actor: makeActor(),
+      });
+
+      const payload = updatePayload();
+      expect(payload.addressJson).not.toHaveProperty('latitude');
+      expect(payload.geocodedPermanentlyAt).toBeNull();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'MAPBOX_PERMANENT_GEOCODING_UNAVAILABLE' }),
+        'branch.geocode_permanent_unavailable',
+      );
+    });
   });
 });

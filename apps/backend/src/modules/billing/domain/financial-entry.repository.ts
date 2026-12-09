@@ -18,6 +18,12 @@ export interface FinancialEntryFilters {
    * entry-type allowlist yet still belongs to the platform↔inspector leg.
    */
   excludeInspectorScoped?: boolean;
+  /**
+   * Q12 (F08-6/DQ10): for an OP scoped to a tenant, also surface the platform bonus
+   * (`tenant_id IS NULL AND entry_type = 'INSPECTOR_BONUS'`) alongside the tenant's entries, so
+   * the role that reconciles rewards can see them in the ledger. Only honoured with `tenantId` set.
+   */
+  includePlatformBonus?: boolean;
   status?: FinancialEntryStatus;
   fromDate?: string;
   toDate?: string;
@@ -35,6 +41,8 @@ export interface FinancialEntrySummary {
   totalPayouts: number;
   totalAdjustments: number;
   totalRefunds: number;
+  /** Q12 (F08-6): approved inspector goal bonuses (incl. negative reversals). AM/OP only. */
+  totalBonuses: number;
   pendingCount: number;
   currency: string | null;
 }
@@ -48,6 +56,10 @@ export interface FinancialEntrySummary {
 export interface InspectorEarningsSummary {
   totalApproved: number;
   nextPayment: number;
+  /** Approved payout total for the current Monday–Sunday week (Sydney). */
+  weekApproved: number;
+  /** Pending payout total for the current Monday–Sunday week (Sydney). */
+  weekPending: number;
   currency: string | null;
   monthly: { month: string; total: number }[];
 }
@@ -73,8 +85,17 @@ export interface IFinancialEntryRepository {
     dateRange?: { effectiveFrom?: string; effectiveTo?: string },
     options?: { agencyScoped?: boolean },
   ): Promise<FinancialEntrySummary>;
-  /** Own-payout aggregates for the inspector earnings screen (see InspectorEarningsSummary). */
-  getInspectorEarningsSummary(inspectorId: string, monthlyFrom: Date): Promise<InspectorEarningsSummary>;
+  /**
+   * Own-payout aggregates for the inspector earnings screen (see InspectorEarningsSummary).
+   * `weekFrom`/`weekTo` bound the current Monday–Sunday week (Sydney) as a half-open UTC
+   * instant range `[weekFrom, weekTo)` for the `weekApproved`/`weekPending` figures.
+   */
+  getInspectorEarningsSummary(
+    inspectorId: string,
+    monthlyFrom: Date,
+    weekFrom: Date,
+    weekTo: Date,
+  ): Promise<InspectorEarningsSummary>;
   findByAppointmentAndType(appointmentId: string, entryType: FinancialEntryType): Promise<FinancialEntryEntity | null>;
   findByReferenceEntryIdAndType(referenceEntryId: string, entryType: FinancialEntryType): Promise<FinancialEntryEntity | null>;
   findAll(filters: FinancialEntryFilters, pagination: FinancialEntryPagination): Promise<FinancialEntryEntity[]>;

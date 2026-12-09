@@ -1,4 +1,4 @@
-import { PLATFORM_TIMEZONE, UserRole, addCivilDays, todayInTzDateString } from '@properfy/shared';
+import { PLATFORM_TIMEZONE, addCivilDays, todayInTzDateString } from '@properfy/shared';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -6,7 +6,6 @@ import { useNavigate } from 'react-router-dom';
 import { useDashboardStats } from '../hooks';
 import { DashboardSummaryCards, RecentAppointmentsList, PendingActionsCard, StatCard, InspectorBreakdownSection } from '../components';
 import { IntegrationWarnings } from '../components/IntegrationWarnings';
-import { usePermissions } from '@/hooks/usePermissions';
 
 /**
  * Names the day the "Tomorrow" card actually reports on.
@@ -34,47 +33,13 @@ export function computeTomorrowLabel(): string {
 export function DashboardPage() {
   const navigate = useNavigate();
   const { stats, isLoading, isError, refetch } = useDashboardStats();
-  const { hasRole, canPerform } = usePermissions();
   const tomorrowLabel = computeTomorrowLabel();
-
-  // /dashboard is unguarded and INSP lands here, but the sibling screens are
-  // guarded: /analytics to the four business roles, /inspector-workload to
-  // AM/OP only. Offering a button past someone's guard would bounce them
-  // straight back with a permission toast, so each action mirrors its route.
-  const canViewAnalytics = hasRole(UserRole.AM, UserRole.OP, UserRole.CL_ADMIN, UserRole.CL_USER);
-  const canViewWorkload = hasRole(UserRole.AM, UserRole.OP);
-  // Mirrors AppointmentListPage's `canCreate` guard: the create drawer only opens
-  // for `appointment.create` holders, so hide the shortcut from anyone else (INSP
-  // lands on /dashboard too) rather than navigating to a param that gets dropped.
-  const canCreateAppointment = canPerform('appointment.create');
-  const secondaryActions = [
-    ...(canViewAnalytics
-      ? [{ label: 'Analytics', icon: 'mdi-chart-line', onClick: () => navigate('/analytics') }]
-      : []),
-    ...(canViewWorkload
-      ? [{ label: 'Workload', icon: 'mdi-account-clock-outline', onClick: () => navigate('/inspector-workload') }]
-      : []),
-  ];
 
   return (
     <div>
-      <PageHeader
-        title="Dashboard"
-        primaryAction={
-          canCreateAppointment
-            ? {
-                label: 'New Appointment',
-                icon: 'mdi-plus',
-                // Route to the canonical create entry point; the router redirects
-                // it to /appointments?new=1, which opens the create drawer. Going
-                // through the route keeps the `?new=1` param contract owned in one
-                // place (the router) instead of duplicating it here.
-                onClick: () => navigate('/appointments/new'),
-              }
-            : undefined
-        }
-        secondaryActions={secondaryActions.length > 0 ? secondaryActions : undefined}
-      />
+      {/* The "New Appointment" CTA moved to the sidebar rail (global, every screen);
+          it is no longer a dashboard-header action. */}
+      <PageHeader title="Dashboard" />
 
       <IntegrationWarnings />
 
