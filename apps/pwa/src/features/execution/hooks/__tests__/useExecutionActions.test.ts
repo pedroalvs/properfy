@@ -127,7 +127,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: true, isPastScheduledEnd: false });
     });
     expect(result.current.confirmStep).toBe('SYNC');
     expect(mockFinishMutateAsync).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: false, isPastScheduledEnd: true });
+      result.current.requestCheckOut(location, { hasSyncableApp: false, isPastScheduledEnd: true });
     });
     expect(result.current.confirmStep).toBe('PAST_TIME');
 
@@ -177,7 +177,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     await act(async () => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: false, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: false, isPastScheduledEnd: false });
     });
 
     expect(result.current.confirmStep).toBeNull();
@@ -198,7 +198,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     await act(async () => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: false, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: false, isPastScheduledEnd: false });
     });
 
     await waitFor(() =>
@@ -215,7 +215,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: true, isPastScheduledEnd: false });
     });
     expect(result.current.confirmStep).toBe('SYNC');
 
@@ -245,7 +245,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: true, isPastScheduledEnd: false });
     });
 
     await act(async () => {
@@ -269,7 +269,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: true });
+      result.current.requestCheckOut(location, { hasSyncableApp: true, isPastScheduledEnd: true });
     });
     expect(result.current.confirmStep).toBe('SYNC');
 
@@ -296,7 +296,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: true, isPastScheduledEnd: false });
     });
 
     await act(async () => {
@@ -323,7 +323,7 @@ describe('useExecutionActions', () => {
     const { result } = renderHook(() => useExecutionActions('apt-1'));
 
     act(() => {
-      result.current.requestCheckOut(location, { hasInspectionAppLink: true, isPastScheduledEnd: false });
+      result.current.requestCheckOut(location, { hasSyncableApp: true, isPastScheduledEnd: false });
     });
     expect(result.current.confirmStep).toBe('SYNC');
 
@@ -348,7 +348,7 @@ describe('useExecutionActions', () => {
     act(() => {
       result.current.requestCheckOut(
         location,
-        { hasInspectionAppLink: false, isPastScheduledEnd: false },
+        { hasSyncableApp: false, isPastScheduledEnd: false },
         { confirmSummary: true },
       );
     });
@@ -372,7 +372,7 @@ describe('useExecutionActions', () => {
     act(() => {
       result.current.requestCheckOut(
         location,
-        { hasInspectionAppLink: true, isPastScheduledEnd: false },
+        { hasSyncableApp: true, isPastScheduledEnd: false },
         { confirmSummary: true },
       );
     });
@@ -399,7 +399,7 @@ describe('useExecutionActions', () => {
     act(() => {
       result.current.requestCheckOut(
         location,
-        { hasInspectionAppLink: false, isPastScheduledEnd: true },
+        { hasSyncableApp: false, isPastScheduledEnd: true },
         { confirmSummary: true },
       );
     });
@@ -424,7 +424,7 @@ describe('useExecutionActions', () => {
     act(() => {
       result.current.requestCheckOut(
         location,
-        { hasInspectionAppLink: false, isPastScheduledEnd: false },
+        { hasSyncableApp: false, isPastScheduledEnd: false },
         { confirmSummary: true },
       );
     });

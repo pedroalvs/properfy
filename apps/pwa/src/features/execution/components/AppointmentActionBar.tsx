@@ -149,7 +149,7 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
   const handleCheckOut = async () => {
     if (busy !== 'idle') return;
     setBusy('checking-out');
-    let hasInspectionAppLink = false;
+    let hasSyncableApp = false;
     try {
       const detail = await queryClient.fetchQuery({
         queryKey: ['inspector', 'appointment', target.id],
@@ -159,7 +159,9 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
           ),
         staleTime: 30_000,
       });
-      hasInspectionAppLink = Boolean(detail?.data?.jobDetails?.inspectionAppLink);
+      // #8 — the sync question fires when the job has an app in its "Apps" tab
+      // (effective app credentials), not the agency-level inspectionAppLink.
+      hasSyncableApp = (detail?.data?.apps?.length ?? 0) > 0;
     } catch {
       setBusy('idle');
       navigate(`/execution/${target.id}`);
@@ -172,7 +174,7 @@ export function AppointmentActionBar({ target, isToday, callContact }: Appointme
       // FinishingPanel already is the confirm screen.
       actions.requestCheckOut(
         location,
-        { hasInspectionAppLink, isPastScheduledEnd: pastEnd },
+        { hasSyncableApp, isPastScheduledEnd: pastEnd },
         { confirmSummary: true },
       );
     } catch {
