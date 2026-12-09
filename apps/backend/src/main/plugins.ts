@@ -63,9 +63,11 @@ export async function registerPlugins(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // Global rate limiting (per IP)
+  // Global rate limiting (per IP). The ceiling is env-driven (default 200,
+  // unchanged in production); load/stress runs raise it so a single-IP generator
+  // does not saturate the anti-abuse guard before the app's real capacity.
   await app.register(rateLimit, {
-    max: 200,
+    max: env.RATE_LIMIT_GLOBAL_MAX,
     timeWindow: '1 minute',
     // Key by the REAL client IP, not the socket address. Behind Fly's proxy the
     // socket IP (`request.ip`, with trustProxy off) is the proxy's address —

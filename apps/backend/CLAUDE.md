@@ -80,6 +80,37 @@ pnpm prisma:seed
 pnpm build
 ```
 
+### Load / stress-test scripts (`src/scripts/load-test/`)
+
+A reusable suite for the pre-production load/stress exercise. `shared.ts` is the pure,
+deterministic planner (no DB) consumed by all of them + its unit test; scale comes from
+`LOADTEST_*` env vars (defaults = "Médio": 20 agencies, 100 inspectors, 500 appts/day ×
+30 days). All rows are marked (`LoadTest Agency*` / `@loadtest.local` / `LT-*`) for cleanup.
+
+```bash
+npx tsx --env-file .env src/scripts/load-test/seed.ts          # idempotent multi-tenant seed (+ executions for DONE)
+npx tsx --env-file .env src/scripts/load-test/mint-tokens.ts   # one RS256 token per simulated user → ../../load-testing/tokens.*
+npx tsx --env-file .env src/scripts/load-test/perf-queries.ts  # EXPLAIN ANALYZE of the heaviest reads
+npx tsx --env-file .env src/scripts/load-test/cleanup.ts       # remove everything by marker
+```
+
+`mint-tokens.ts` signs straight from `JwtService` (no login round-trip / no session row — the
+auth middleware verifies only the JWT), reusing the container's `\n` key normalization; it
+writes to `load-testing/` (git-ignored tokens). k6 + Postman artifacts and the run guide live
+in the repo-root `load-testing/` directory (`load-testing/README.md`).
+
+A one-command **production-shaped Docker stack** lives in `load-testing/docker/`
+(`docker-compose.loadtest.yml` + `nginx.conf`): two identical API machines capped
+**1 vCPU / 1 GB** each (mirroring `fly.production.toml`'s `shared-cpu-1x`/1gb ×2) behind an
+nginx round-robin LB, plus PostgreSQL/PostGIS + the migrator. It boots in strict
+`NODE_ENV=production` with externals stubbed. The env knob **`RATE_LIMIT_GLOBAL_MAX`**
+(`env.ts`, default **200** — unchanged in production) is set high only in the load stack so a
+single-IP generator measures app capacity rather than the per-IP anti-abuse guard; the
+per-token heavy-endpoint buckets stay in force. Last Phase-A result: the 2×1-vCPU tier served
+the Médio dataset (15 k appointments) with **zero 5xx/timeouts up to 150 VUs**, SLA-safe at
+~10–15 users / ~34–45 req/s, saturating ~99 req/s; the wall is app CPU, not the DB (heaviest
+query 8.5 ms) — see `load-testing/readiness-report.md`.
+
 ---
 
 ## 3. Project layout
