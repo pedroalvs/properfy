@@ -53,6 +53,12 @@ export default defineConfig({
     // isDirectInvocation only runs main() when argv[1] ends with that name.
     // See docs/runbooks/regeocode-permanent.md.
     'regeocode-permanent': 'src/scripts/regeocode-permanent.ts',
+    // DEV-only demo seed for the #8 report-sync "awaiting sync" feature:
+    // creates/resets two SCHEDULED jobs for insp@pedroalvs.com (today + a linked
+    // app -> modal; yesterday + no app -> add an app then retest). Idempotent.
+    //   fly ssh console -a properfy-api-dev -C \
+    //     "cd /app/apps/backend && node dist/seed-report-sync-test-dev.js"
+    'seed-report-sync-test-dev': 'src/scripts/seed-report-sync-test-dev.ts',
   },
   format: ['esm'],
   target: 'node24',
