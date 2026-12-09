@@ -1,18 +1,8 @@
 import { screen } from '@testing-library/react';
-import { beforeEach, vi } from 'vitest';
 import { BottomNavBar } from '../BottomNavBar';
 import { renderWithProviders } from '@/test-utils';
 
-const { countRef } = vi.hoisted(() => ({ countRef: { value: 0 } }));
-vi.mock('@/features/announcements/hooks/useUnreadNoticeCount', () => ({
-  useUnreadNoticeCount: () => ({ count: countRef.value }),
-}));
-
 describe('BottomNavBar', () => {
-  beforeEach(() => {
-    countRef.value = 0;
-  });
-
   it('renders the four tabs in order with their destinations', () => {
     renderWithProviders(<BottomNavBar />);
     expect(screen.getByTestId('bottom-nav')).toBeInTheDocument();
@@ -154,29 +144,13 @@ describe('BottomNavBar', () => {
     expect(screen.getByTestId('nav-more').querySelector('svg')!.classList.contains('lucide-ellipsis')).toBe(true);
   });
 
-  it('shows an unread badge with the count and an accessible name on the More tab', () => {
-    countRef.value = 3;
+  // The unread badge moved off the More tab onto the header NoticesBell — no tab carries it.
+  it('shows no unread badge on any tab (it lives on the header bell now)', () => {
     renderWithProviders(<BottomNavBar />);
-    const more = screen.getByTestId('nav-more');
-    expect(more).toHaveAccessibleName('More, 3 unread announcements');
-    expect(more.querySelector('span[aria-hidden="true"]')?.textContent).toBe('3');
-    // The badge is only on More.
-    expect(screen.getByTestId('nav-today').getAttribute('aria-label')).toBeNull();
-  });
-
-  it('caps the badge at "9+" above nine unread', () => {
-    countRef.value = 12;
-    renderWithProviders(<BottomNavBar />);
-    const more = screen.getByTestId('nav-more');
-    expect(more).toHaveAccessibleName('More, 12 unread announcements');
-    expect(more.textContent).toContain('9+');
-  });
-
-  it('shows no badge and no unread accessible name when the count is zero', () => {
-    countRef.value = 0;
-    renderWithProviders(<BottomNavBar />);
-    const more = screen.getByTestId('nav-more');
-    expect(more.getAttribute('aria-label')).toBeNull();
-    expect(more.textContent).not.toContain('9+');
+    for (const key of ['nav-today', 'nav-schedule', 'nav-offers', 'nav-more']) {
+      const tab = screen.getByTestId(key);
+      expect(tab.querySelector('span[aria-hidden="true"]')).toBeNull();
+      expect(tab.getAttribute('aria-label')).toBeNull();
+    }
   });
 });

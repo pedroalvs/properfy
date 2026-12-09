@@ -35,5 +35,7 @@ export function useUnreadNoticeCount() {
     { staleTime: 30_000, refetchOnWindowFocus: true },
   );
 
-  return { ...query, count: query.data?.data.count ?? 0 };
+  // Optional-chain `data?.count` too: the bell mounts in every header now, so this
+  // query runs on every screen — a malformed/absent body must degrade to 0, never throw.
+  return { ...query, count: query.data?.data?.count ?? 0 };
 }

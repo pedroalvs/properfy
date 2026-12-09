@@ -4,6 +4,7 @@ import { useGoBack } from '@/hooks/useGoBack';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { useQueuedActionCount } from '@/features/execution/hooks/useQueuedActionCount';
 import { PushStatusIndicator } from '@/features/push/components/PushStatusIndicator';
+import { NoticesBell } from '@/features/announcements/components/NoticesBell';
 import { useWidePane } from './WidePaneContext';
 
 interface TopBarProps {
@@ -85,6 +86,7 @@ export function TopBar({
         )}
       </div>
       <div className="flex items-center gap-2">
+        <NoticesBell />
         <PushStatusIndicator />
         {queuedCount > 0 && (
           // While online the queue flushes automatically (App.tsx on reconnect /

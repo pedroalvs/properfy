@@ -2,7 +2,6 @@ import type { ComponentType } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 import { House, Ellipsis } from 'lucide-react';
 import { cn } from '@properfy/frontend-standards';
-import { useUnreadNoticeCount } from '@/features/announcements/hooks/useUnreadNoticeCount';
 import { readDetailOrigin } from '@/lib/detail-nav';
 
 type NavIconProps = {
@@ -72,13 +71,9 @@ interface NavItem {
   icon: NavIcon;
   label: string;
   active: boolean;
-  /** `true` for the More tab, which carries the unread-announcements badge. */
-  showsBadge?: boolean;
 }
 
 export function BottomNavBar() {
-  const { count: unreadNotices } = useUnreadNoticeCount();
-
   // More owns the whole profile + earnings hub, so it stays active across both
   // (Earnings lives inside More). `/foo/*` matches the base and its descendants.
   // The shared detail route (/schedule/:appointmentId, C4 #19) is opened from
@@ -102,7 +97,7 @@ export function BottomNavBar() {
     { key: 'today', to: '/today', icon: House, label: 'Today', active: todayActive },
     { key: 'schedule', to: '/schedule', icon: ScheduleIcon, label: 'Jobs', active: scheduleActive },
     { key: 'offers', to: '/marketplace', icon: OffersIcon, label: 'Offers', active: offersActive },
-    { key: 'more', to: '/profile', icon: Ellipsis, label: 'More', active: moreActive, showsBadge: true },
+    { key: 'more', to: '/profile', icon: Ellipsis, label: 'More', active: moreActive },
   ];
 
   return (
@@ -113,14 +108,11 @@ export function BottomNavBar() {
       <div className="mx-auto grid w-full max-w-screen-sm grid-cols-4 gap-1 px-[6px] pt-[9px]">
         {navItems.map((item) => {
           const Icon = item.icon;
-          const showBadge = Boolean(item.showsBadge) && unreadNotices > 0;
-          const badgeLabel = unreadNotices > 9 ? '9+' : String(unreadNotices);
           return (
             <Link
               key={item.to}
               to={item.to}
               aria-current={item.active ? 'page' : undefined}
-              aria-label={showBadge ? `${item.label}, ${unreadNotices} unread announcements` : undefined}
               className={cn(
                 // 11px label at px-2. The testid/tour anchor is the stable
                 // `item.key` (nav-today/schedule/offers/more), decoupled from the
@@ -134,14 +126,6 @@ export function BottomNavBar() {
             >
               <span className="relative shrink-0">
                 <Icon size={24} aria-hidden="true" className="shrink-0" />
-                {showBadge && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -right-2 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground"
-                  >
-                    {badgeLabel}
-                  </span>
-                )}
               </span>
               <span className="w-full truncate text-center tracking-tight">{item.label}</span>
             </Link>
