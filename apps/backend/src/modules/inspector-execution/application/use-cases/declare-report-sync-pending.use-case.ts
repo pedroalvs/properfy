@@ -1,7 +1,7 @@
 import type { AuthContext } from '@properfy/shared';
 import type { IInspectionExecutionRepository } from '../../domain/inspection-execution.repository';
 import type { IAppointmentRepository } from '../../../appointment/domain/appointment.repository';
-import type { ITenantRepository } from '../../../tenant/domain/tenant.repository';
+import type { IAppCredentialRepository } from '../../../app-credential/domain/app-credential.repository';
 import { ForbiddenError } from '../../../../shared/domain/errors';
 import type { AuthorizationService } from '../../../../shared/domain/authorization.service';
 import type { AuditService } from '../../../../shared/infrastructure/audit';
@@ -10,7 +10,6 @@ import {
   ReportSyncNotDoneError,
   ReportSyncNotApplicableError,
 } from '../../domain/inspection-execution.errors';
-import { hasInspectionAppLink } from '../../domain/inspection-app-link';
 
 export interface DeclareReportSyncPendingInput {
   appointmentId: string;
@@ -29,14 +28,15 @@ export interface ReportSyncMarkerOutput {
  * already awaiting sync returns the same marker without error. The job stays `DONE` —
  * this is an orthogonal flag, never a status change.
  *
- * Valid only on the inspector's OWN finished (DONE) job whose agency has an external
- * Inspection App link.
+ * Valid only on the inspector's OWN finished (DONE) job that has at least one app in
+ * its "Apps" tab (an effective app credential — explicitly linked to the appointment
+ * or an agency default). Without an app there is nothing to sync.
  */
 export class DeclareReportSyncPendingUseCase {
   constructor(
     private readonly executionRepo: IInspectionExecutionRepository,
     private readonly appointmentRepo: IAppointmentRepository,
-    private readonly tenantRepo: ITenantRepository,
+    private readonly appCredentialRepo: IAppCredentialRepository,
     private readonly authorizationService: AuthorizationService,
     private readonly auditService: AuditService,
   ) {}
@@ -71,8 +71,15 @@ export class DeclareReportSyncPendingUseCase {
       throw new ExecutionAppointmentNotFoundError();
     }
 
-    const tenant = await this.tenantRepo.findById(appointment.tenantId);
-    if (!hasInspectionAppLink(tenant?.settingsJson)) {
+    // The "awaiting sync" flag only applies when the job has an app to sync to —
+    // the same effective apps surfaced in the inspector's "Apps" tab (explicit
+    // appointment links + agency defaults).
+    const effectiveApps = await this.appCredentialRepo.findEffectiveForAppointment(
+      appointment.id,
+      appointment.tenantId,
+      appointment.branchId,
+    );
+    if (effectiveApps.length === 0) {
       throw new ReportSyncNotApplicableError();
     }
 

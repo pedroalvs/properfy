@@ -35,8 +35,11 @@ function formatCheckoutTime(iso: string, timeZone: string): string {
 }
 
 export interface CheckOutContext {
-  /** The appointment has a linked inspection app the inspector must sync first. */
-  hasInspectionAppLink: boolean;
+  /**
+   * The job has at least one app in its "Apps" tab (an effective app credential)
+   * the inspector may need to sync first (#8).
+   */
+  hasSyncableApp: boolean;
   /** The scheduled window has already ended (needs a past-time confirmation). */
   isPastScheduledEnd: boolean;
 }
@@ -131,7 +134,7 @@ export function useExecutionActions(appointmentId: string) {
   const proceedCheckOut = useCallback(() => {
     const pending = pendingRef.current;
     if (!pending) return;
-    if (pending.ctx.hasInspectionAppLink) {
+    if (pending.ctx.hasSyncableApp) {
       setConfirmStep('SYNC');
       return;
     }

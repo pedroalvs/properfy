@@ -513,7 +513,9 @@ describe('ExecutionPage', () => {
       } as ReturnType<typeof useInspectorAppointment>);
     }
 
-    const inspectionAppLink = { label: 'Inspection App', url: 'https://inspection.example.com' };
+    // #8 — the sync modal now gates on the appointment's "Apps" tab (effective app
+    // credentials), not the agency-level inspectionAppLink.
+    const syncableApps = [{ id: 'app-1', name: 'Inspection App' }];
 
     beforeEach(() => {
       mockUseLocalExecutionState.mockReturnValue({
@@ -550,9 +552,9 @@ describe('ExecutionPage', () => {
       );
     });
 
-    it('shows the sync modal before submitting when the appointment has an Inspection App link', async () => {
+    it('shows the sync modal before submitting when the appointment has an app in the Apps tab', async () => {
       const user = userEvent.setup();
-      mockAppointment({ jobDetails: { inspectionAppLink } });
+      mockAppointment({ apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -575,7 +577,7 @@ describe('ExecutionPage', () => {
         clearState: vi.fn(),
         isRestored: true,
       });
-      mockAppointment({ jobDetails: { inspectionAppLink } });
+      mockAppointment({ apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -595,7 +597,7 @@ describe('ExecutionPage', () => {
 
     it('chains sync confirmation into the past-time warning when the window has passed', async () => {
       const user = userEvent.setup();
-      mockAppointment({ scheduledDate: '2020-01-01', jobDetails: { inspectionAppLink } });
+      mockAppointment({ scheduledDate: '2020-01-01', apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -611,7 +613,7 @@ describe('ExecutionPage', () => {
 
     it('does not submit when the past-time warning is cancelled', async () => {
       const user = userEvent.setup();
-      mockAppointment({ scheduledDate: '2020-01-01', jobDetails: { inspectionAppLink } });
+      mockAppointment({ scheduledDate: '2020-01-01', apps: syncableApps });
 
       renderPage();
       await user.click(screen.getByTestId('mock-submit-button'));
@@ -623,7 +625,7 @@ describe('ExecutionPage', () => {
       expect(screen.getByTestId('mock-submit-button')).toBeInTheDocument();
     });
 
-    it('shows the past-time warning directly when there is no Inspection App link', async () => {
+    it('shows the past-time warning directly when there is no app in the Apps tab', async () => {
       const user = userEvent.setup();
       mockAppointment({ scheduledDate: '2020-01-01' });
 
