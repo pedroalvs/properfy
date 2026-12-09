@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useContext, useMemo } from 'react';
 import { CalendarClock, FileText, LogOut, Megaphone, Settings, Star, Trophy, User, Wallet } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useUnreadNoticeCount } from '@/features/announcements/hooks/useUnreadNoticeCount';
+import { NoticesModalContext } from '@/features/announcements/context/NoticesModalProvider';
 import { useInspectorProgram } from '@/features/challenges/hooks/useInspectorProgram';
 import { formatBonus } from '@/features/challenges/lib/challenge-copy';
 import { useEffectiveTimezone } from '@/hooks/useEffectiveTimezone';
@@ -20,6 +21,9 @@ export function ProfilePage() {
   const { data: inspectorMe } = useInspectorMe();
   const { data: availability } = useInspectorAvailabilityTemplate();
   const { count: unreadNotices } = useUnreadNoticeCount();
+  // Tolerant read (like NoticesBell): the tile opens the app-wide modal when the
+  // provider is present (always, in the app shell); harmless no-op in isolated tests.
+  const noticesModal = useContext(NoticesModalContext);
   const { data: program } = useInspectorProgram();
 
   // Open bonus total across the inspector's current-period goals; falls back to a
@@ -124,7 +128,7 @@ export function ProfilePage() {
             label="Announcements"
             value={unreadNotices > 0 ? `${unreadNotices} unread` : 'No new announcements'}
             tone={unreadNotices > 0 ? 'warning' : 'default'}
-            to="/profile/announcements"
+            onClick={() => noticesModal?.openNotices()}
             className="col-span-2"
             data-testid="profile-tile-announcements"
           />

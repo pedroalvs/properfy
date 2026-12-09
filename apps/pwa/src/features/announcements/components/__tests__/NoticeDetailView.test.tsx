@@ -1,9 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
-import { Route, Routes } from 'react-router-dom';
 import { ApiError } from '@properfy/shared';
 import { renderWithProviders } from '@/test-utils';
-import { AnnouncementDetailPage } from '../AnnouncementDetailPage';
+import { NoticeDetailView } from '../NoticeDetailView';
 
 const useDetailQueryMock = vi.fn();
 vi.mock('@/hooks/useApiQuery', () => ({ useDetailQuery: () => useDetailQueryMock() }));
@@ -13,15 +12,6 @@ vi.mock('../../hooks/useMarkNoticeRead', () => ({ useMarkNoticeRead: () => ({ mu
 vi.mock('@/hooks/useEffectiveTimezone', () => ({ useEffectiveTimezone: () => 'Australia/Sydney' }));
 
 const NOTICE_ID = '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed';
-
-function renderDetail(id = NOTICE_ID) {
-  return renderWithProviders(
-    <Routes>
-      <Route path="/profile/announcements/:noticeId" element={<AnnouncementDetailPage />} />
-    </Routes>,
-    { initialEntries: [`/profile/announcements/${id}`] },
-  );
-}
 
 const NOTICE = {
   id: NOTICE_ID,
@@ -43,7 +33,7 @@ function query(partial: Record<string, unknown>) {
   };
 }
 
-describe('AnnouncementDetailPage', () => {
+describe('NoticeDetailView', () => {
   beforeEach(() => {
     useDetailQueryMock.mockReset();
     mutate.mockReset();
@@ -51,14 +41,14 @@ describe('AnnouncementDetailPage', () => {
 
   it('marks an unread notice read exactly once on open', () => {
     useDetailQueryMock.mockReturnValue(query({ data: { data: { ...NOTICE, readAt: null } } }));
-    renderDetail();
+    renderWithProviders(<NoticeDetailView noticeId={NOTICE_ID} />);
     expect(mutate).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenCalledWith(NOTICE_ID);
   });
 
   it('shows not-found for a non-UUID id without querying or marking read (CSPT guard)', () => {
     useDetailQueryMock.mockReturnValue(query({ data: { data: NOTICE } }));
-    renderDetail('..%2f..%2fadmin');
+    renderWithProviders(<NoticeDetailView noticeId="..%2f..%2fadmin" />);
     expect(screen.getByText('This announcement is no longer available.')).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
   });
@@ -67,25 +57,24 @@ describe('AnnouncementDetailPage', () => {
     useDetailQueryMock.mockReturnValue(
       query({ data: { data: { ...NOTICE, readAt: '2026-11-01T00:00:00Z' } } }),
     );
-    renderDetail();
+    renderWithProviders(<NoticeDetailView noticeId={NOTICE_ID} />);
     expect(mutate).not.toHaveBeenCalled();
   });
 
   it('renders the notice content with a critical chip and full date', () => {
     useDetailQueryMock.mockReturnValue(query({ data: { data: NOTICE } }));
-    renderDetail();
+    renderWithProviders(<NoticeDetailView noticeId={NOTICE_ID} />);
     expect(screen.getByRole('heading', { name: 'Road closure' })).toBeInTheDocument();
     expect(screen.getByText('Critical')).toBeInTheDocument();
     expect(screen.getByText('Tue 10 Nov, 9:30 am')).toBeInTheDocument();
   });
 
-  it('shows a friendly 404 with a back action', () => {
+  it('shows a friendly not-available view on a 404 without marking read', () => {
     useDetailQueryMock.mockReturnValue(
       query({ isError: true, error: new ApiError(404, 'gone', 'NOT_FOUND') }),
     );
-    renderDetail();
+    renderWithProviders(<NoticeDetailView noticeId={NOTICE_ID} />);
     expect(screen.getByText('This announcement is no longer available.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Back to announcements' })).toBeInTheDocument();
     expect(mutate).not.toHaveBeenCalled();
   });
 
@@ -93,7 +82,7 @@ describe('AnnouncementDetailPage', () => {
     useDetailQueryMock.mockReturnValue(
       query({ isError: true, error: new ApiError(500, 'boom', 'SERVER') }),
     );
-    renderDetail();
+    renderWithProviders(<NoticeDetailView noticeId={NOTICE_ID} />);
     expect(screen.getByText("Couldn't load this announcement.")).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });

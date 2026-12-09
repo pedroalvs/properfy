@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test-utils';
-import { AnnouncementsPage } from '../AnnouncementsPage';
+import { NoticesListView } from '../NoticesListView';
 
 const useMyNoticesMock = vi.fn();
 const markAllMutate = vi.fn();
@@ -47,7 +47,7 @@ function base(partial: Record<string, unknown>) {
 
 const ALL_READ = NOTICES.map((n) => ({ ...n, readAt: '2026-11-01T00:00:00Z' }));
 
-describe('AnnouncementsPage', () => {
+describe('NoticesListView', () => {
   beforeEach(() => {
     useMyNoticesMock.mockReset();
     markAllMutate.mockReset();
@@ -56,29 +56,32 @@ describe('AnnouncementsPage', () => {
 
   it('renders the notices in a list with unread marking and a critical chip', () => {
     useMyNoticesMock.mockReturnValue(base({ data: { pages: [{ data: NOTICES }] } }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     expect(screen.getByRole('list')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Road closure, unread' })).toHaveAttribute(
-      'href',
-      '/profile/announcements/a1',
-    );
-    expect(screen.getByRole('link', { name: 'New payout schedule' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Road closure, unread' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New payout schedule' })).toBeInTheDocument();
     expect(screen.getByText('Critical')).toBeInTheDocument();
+  });
+
+  it('calls onSelect with the notice id when a row is tapped (opens the detail view)', async () => {
+    const onSelect = vi.fn();
+    useMyNoticesMock.mockReturnValue(base({ data: { pages: [{ data: NOTICES }] } }));
+    renderWithProviders(<NoticesListView onSelect={onSelect} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Road closure, unread' }));
+    expect(onSelect).toHaveBeenCalledWith('a1');
   });
 
   it('shows the empty state when there are no notices', () => {
     useMyNoticesMock.mockReturnValue(base({ data: { pages: [{ data: [] }] } }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     expect(screen.getByText('No announcements yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('Messages from the Properfy team will show up here.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Messages from the Properfy team will show up here.')).toBeInTheDocument();
   });
 
   it('shows the error state with a Retry action', async () => {
     const refetch = vi.fn();
     useMyNoticesMock.mockReturnValue(base({ isError: true, refetch }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     expect(screen.getByText("Couldn't load announcements.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(refetch).toHaveBeenCalled();
@@ -86,13 +89,13 @@ describe('AnnouncementsPage', () => {
 
   it('shows skeletons while loading', () => {
     useMyNoticesMock.mockReturnValue(base({ isLoading: true }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     expect(screen.getByRole('status')).toBeInTheDocument();
   });
 
   it('shows "Mark all read" when there are unread notices and marks all read on click', async () => {
     useMyNoticesMock.mockReturnValue(base({ data: { pages: [{ data: NOTICES }] } }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     const button = screen.getByRole('button', { name: 'Mark all read' });
     await userEvent.click(button);
     expect(markAllMutate).toHaveBeenCalledTimes(1);
@@ -100,14 +103,14 @@ describe('AnnouncementsPage', () => {
 
   it('hides "Mark all read" when every notice is already read', () => {
     useMyNoticesMock.mockReturnValue(base({ data: { pages: [{ data: ALL_READ }] } }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Mark all read' })).not.toBeInTheDocument();
   });
 
   it('disables "Mark all read" while the mutation is pending', () => {
     useMarkAllNoticesReadMock.mockReturnValue({ mutate: markAllMutate, isPending: true });
     useMyNoticesMock.mockReturnValue(base({ data: { pages: [{ data: NOTICES }] } }));
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Mark all read' })).toBeDisabled();
   });
 
@@ -116,7 +119,7 @@ describe('AnnouncementsPage', () => {
     useMyNoticesMock.mockReturnValue(
       base({ data: { pages: [{ data: NOTICES }] }, hasNextPage: true, fetchNextPage }),
     );
-    renderWithProviders(<AnnouncementsPage />);
+    renderWithProviders(<NoticesListView onSelect={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
     expect(fetchNextPage).toHaveBeenCalled();
   });

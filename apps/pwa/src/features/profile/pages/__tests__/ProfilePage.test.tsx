@@ -210,18 +210,18 @@ describe('ProfilePage (tiles)', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('shows the Announcements tile with the unread count and a warning dot', () => {
+  it('shows the Announcements tile (a button that opens the modal) with the unread count and a warning dot', () => {
     unreadRef.value = 3;
     renderWithProviders(<ProfilePage />);
-    const tile = screen.getByRole('link', { name: 'Announcements, 3 unread' });
-    expect(tile).toHaveAttribute('href', '/profile/announcements');
+    // The inbox is a modal now, so the tile is a button, not a link to a page.
+    expect(screen.getByRole('button', { name: 'Announcements, 3 unread' })).toBeInTheDocument();
     expect(screen.getByTestId('profile-tile-announcements-dot')).toBeInTheDocument();
   });
 
   it('shows the Announcements tile with no new announcements and no dot at zero', () => {
     unreadRef.value = 0;
     renderWithProviders(<ProfilePage />);
-    expect(screen.getByRole('link', { name: 'Announcements, No new announcements' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Announcements, No new announcements' })).toBeInTheDocument();
     expect(screen.queryByTestId('profile-tile-announcements-dot')).not.toBeInTheDocument();
   });
 
