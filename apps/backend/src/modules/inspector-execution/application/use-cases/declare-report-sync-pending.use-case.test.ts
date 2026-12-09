@@ -26,7 +26,7 @@ function build(overrides: {
   appointment?: Record<string, unknown>;
   firstExecution?: unknown;
   afterExecution?: unknown;
-  settingsJson?: Record<string, unknown> | null;
+  effectiveApps?: unknown[];
   declareResult?: boolean;
 } = {}) {
   const executionRepo = {
@@ -45,26 +45,30 @@ function build(overrides: {
     );
   const appointmentRepo = {
     findById: vi.fn().mockResolvedValue({
-      appointment: { id: 'appt-1', tenantId: 'tenant-1', status: 'DONE', inspectorId: 'insp-1', ...overrides.appointment },
+      appointment: {
+        id: 'appt-1',
+        tenantId: 'tenant-1',
+        branchId: 'branch-1',
+        status: 'DONE',
+        inspectorId: 'insp-1',
+        ...overrides.appointment,
+      },
     }),
   };
-  const tenantRepo = {
-    findById: vi.fn().mockResolvedValue({
-      settingsJson:
-        'settingsJson' in overrides
-          ? overrides.settingsJson
-          : { inspectionAppLink: { url: 'https://app.example.com', label: 'App' } },
-    }),
+  const appCredentialRepo = {
+    findEffectiveForAppointment: vi
+      .fn()
+      .mockResolvedValue('effectiveApps' in overrides ? overrides.effectiveApps : [{ id: 'app-1' }]),
   };
   const auditService = { log: vi.fn() };
   const useCase = new DeclareReportSyncPendingUseCase(
     executionRepo as never,
     appointmentRepo as never,
-    tenantRepo as never,
+    appCredentialRepo as never,
     new AuthorizationService(auditService as never),
     auditService as never,
   );
-  return { useCase, executionRepo, appointmentRepo, tenantRepo, auditService };
+  return { useCase, executionRepo, appointmentRepo, appCredentialRepo, auditService };
 }
 
 describe('DeclareReportSyncPendingUseCase', () => {
@@ -104,10 +108,15 @@ describe('DeclareReportSyncPendingUseCase', () => {
     );
   });
 
-  it('rejects when the agency has no external inspection app link', async () => {
-    const t = build({ settingsJson: {} });
+  it('rejects when the job has no effective app in the Apps tab', async () => {
+    const t = build({ effectiveApps: [] });
     await expect(t.useCase.execute({ appointmentId: 'appt-1', actor: INSP })).rejects.toBeInstanceOf(
       ReportSyncNotApplicableError,
+    );
+    expect(t.appCredentialRepo.findEffectiveForAppointment).toHaveBeenCalledWith(
+      'appt-1',
+      'tenant-1',
+      'branch-1',
     );
   });
 

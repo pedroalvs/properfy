@@ -9,8 +9,8 @@ import { ProfilePage } from './ProfilePage';
  */
 export function ProfileLayout() {
   const navigate = useNavigate();
-  // Match one OR two segments so the announcement detail (/profile/announcements/:id)
-  // also opens the detail pane in the wide layout, not just single-segment sections.
+  // A selection is any sub-route under /profile (the `/*` splat also covers a deeper
+  // sub-detail), which opens the detail pane in the wide layout.
   const hasSelection = useMatch('/profile/:section/*') !== null;
 
   return (

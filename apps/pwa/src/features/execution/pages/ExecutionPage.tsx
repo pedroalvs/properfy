@@ -31,7 +31,7 @@ export function ExecutionPage() {
   const navigate = useNavigate();
   const appointmentId = appointmentIdParam!;
 
-  const { data: aptData, isLoading: aptLoading, isError: aptError, error: aptLoadError, refetch: refetchAppointment, jobDetails } = useInspectorAppointment(appointmentId);
+  const { data: aptData, isLoading: aptLoading, isError: aptError, error: aptLoadError, refetch: refetchAppointment } = useInspectorAppointment(appointmentId);
   const {
     state,
     clearState,
@@ -145,10 +145,12 @@ export function ExecutionPage() {
     appointment.timeSlotEnd,
     effectiveTimezone,
   );
-  const hasInspectionAppLink = Boolean(jobDetails?.inspectionAppLink);
+  // #8 — the sync question fires when the job has an app in its "Apps" tab (an
+  // effective app credential), not the agency-level inspectionAppLink.
+  const hasSyncableApp = (appointment?.apps?.length ?? 0) > 0;
 
   const handleSubmitRequest = (location: CapturedLocation) => {
-    requestCheckOut(location, { hasInspectionAppLink, isPastScheduledEnd: appointmentPastEnd });
+    requestCheckOut(location, { hasSyncableApp, isPastScheduledEnd: appointmentPastEnd });
   };
 
   const handleSaveExit = () => {

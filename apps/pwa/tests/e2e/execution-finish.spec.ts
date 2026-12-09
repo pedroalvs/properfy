@@ -7,7 +7,7 @@ import { APPOINTMENT_DETAIL, APPOINTMENT_ID, DAY_PLAN_TODAY, FINISH_RESULT } fro
 
 interface SetupOptions {
   scheduledDate: string;
-  withInspectionAppLink: boolean;
+  withSyncableApp: boolean;
 }
 
 interface SetupResult {
@@ -16,7 +16,7 @@ interface SetupResult {
 
 async function setupExecutionAtFinishing(
   page: Page,
-  { scheduledDate, withInspectionAppLink }: SetupOptions,
+  { scheduledDate, withSyncableApp }: SetupOptions,
 ): Promise<SetupResult> {
   let finishCallCount = 0;
 
@@ -62,17 +62,26 @@ async function setupExecutionAtFinishing(
   await loginAsInspector(page);
 
   // Appointment detail for this appointment, with the Sydney scheduled date and the
-  // optional inspection-app link that drives the sync-confirmation modal.
+  // optional "Apps" tab entry (an effective app credential) that drives the
+  // sync-confirmation modal (#8 — gated on apps, not the agency inspectionAppLink).
   await stubJson(page, `/v1/inspector/appointments/${APPOINTMENT_ID}`, {
     data: {
       ...APPOINTMENT_DETAIL,
       scheduledDate,
-      jobDetails: {
-        ...APPOINTMENT_DETAIL.jobDetails,
-        ...(withInspectionAppLink
-          ? { inspectionAppLink: { url: 'https://inspection.example.com', label: 'Inspection App' } }
-          : {}),
-      },
+      apps: withSyncableApp
+        ? [
+            {
+              id: '11111111-1111-4111-8111-111111111111',
+              name: 'Inspection App',
+              username: 'inspector',
+              password: 'secret',
+              needsAuthCode: false,
+              appUrl: null,
+              instructionsUrl: null,
+              instructionsPassword: null,
+            },
+          ]
+        : [],
     },
   });
 
@@ -114,7 +123,7 @@ test.describe('Execution finish confirmations', () => {
   test('declining sync completes the job AND flags the report awaiting sync (#8)', async ({ page }) => {
     const { finishCalls } = await setupExecutionAtFinishing(page, {
       scheduledDate: '2099-12-31',
-      withInspectionAppLink: true,
+      withSyncableApp: true,
     });
 
     // Declare route (POST /report-sync-pending) — counts calls to prove the flag is set.
@@ -149,7 +158,7 @@ test.describe('Execution finish confirmations', () => {
   test('sync confirmation chains into the past-time warning and completes', async ({ page }) => {
     const { finishCalls } = await setupExecutionAtFinishing(page, {
       scheduledDate: '2020-01-01',
-      withInspectionAppLink: true,
+      withSyncableApp: true,
     });
 
     await page.getByTestId('submit-button').click();
@@ -167,7 +176,7 @@ test.describe('Execution finish confirmations', () => {
   test('cancelling the past-time warning does not submit', async ({ page }) => {
     const { finishCalls } = await setupExecutionAtFinishing(page, {
       scheduledDate: '2020-01-01',
-      withInspectionAppLink: false,
+      withSyncableApp: false,
     });
 
     await page.getByTestId('submit-button').click();
@@ -182,7 +191,7 @@ test.describe('Execution finish confirmations', () => {
   test('completes directly when no confirmation applies', async ({ page }) => {
     const { finishCalls } = await setupExecutionAtFinishing(page, {
       scheduledDate: '2099-12-31',
-      withInspectionAppLink: false,
+      withSyncableApp: false,
     });
 
     await page.getByTestId('submit-button').click();
@@ -193,7 +202,7 @@ test.describe('Execution finish confirmations', () => {
   test('surfaces the next route stop on the completion screen', async ({ page }) => {
     const { finishCalls } = await setupExecutionAtFinishing(page, {
       scheduledDate: '2099-12-31',
-      withInspectionAppLink: false,
+      withSyncableApp: false,
     });
 
     // The day plan is read only once the inspection is DONE; override the baseline

@@ -94,14 +94,9 @@ const ProfileSettingsPage = lazyRetry(() =>
     default: module.ProfileSettingsPage,
   })),
 );
-const AnnouncementsPage = lazyRetry(() =>
-  import('@/features/announcements/pages/AnnouncementsPage').then((module) => ({
-    default: module.AnnouncementsPage,
-  })),
-);
-const AnnouncementDetailPage = lazyRetry(() =>
-  import('@/features/announcements/pages/AnnouncementDetailPage').then((module) => ({
-    default: module.AnnouncementDetailPage,
+const AnnouncementsTrampoline = lazyRetry(() =>
+  import('@/features/announcements/pages/AnnouncementsTrampoline').then((module) => ({
+    default: module.AnnouncementsTrampoline,
   })),
 );
 const EarningsPage = lazyRetry(() =>
@@ -198,6 +193,16 @@ export const routes: Parameters<typeof createBrowserRouter>[0] = [
                 },
                 { path: 'marketplace', element: lazyElement(MarketplacePage), handle: { wide: true } },
                 { path: 'report-sync', element: lazyElement(ReportSyncPendingPage) },
+                // The Announcements inbox is a modal (opened by the header bell / More
+                // tile). These flat routes are push deep-link trampolines: the service
+                // worker still targets /profile/announcements[/:noticeId] (shared allowlist
+                // unchanged); they open the modal and redirect to /today. Kept OUT of the
+                // ProfileLayout children so the trampoline never flashes the two-pane shell.
+                { path: 'profile/announcements', element: lazyElement(AnnouncementsTrampoline) },
+                {
+                  path: 'profile/announcements/:noticeId',
+                  element: lazyElement(AnnouncementsTrampoline),
+                },
                 { path: 'earnings', element: lazyElement(EarningsPage), handle: { wide: true } },
                 { path: 'earnings/request-invoice', element: lazyElement(RequestInvoicePage) },
                 {
@@ -220,8 +225,6 @@ export const routes: Parameters<typeof createBrowserRouter>[0] = [
                     { path: 'documents', element: lazyElement(ProfileDocumentsPage) },
                     { path: 'account', element: lazyElement(ProfileAccountPage) },
                     { path: 'settings', element: lazyElement(ProfileSettingsPage) },
-                    { path: 'announcements', element: lazyElement(AnnouncementsPage) },
-                    { path: 'announcements/:noticeId', element: lazyElement(AnnouncementDetailPage) },
                     { path: 'edit', element: <Navigate to="/profile/account" replace /> },
                   ],
                 },

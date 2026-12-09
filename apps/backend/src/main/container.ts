@@ -1475,7 +1475,7 @@ export function createContainer(logger: Logger): AppContainer {
   // Report sync "awaiting sync" tracked state (#8): INSP declare/clear/list, AM/OP ops
   // list/clear, and the QA sweep that alerts the ops team once per stuck report.
   const declareReportSyncPendingUseCase = new DeclareReportSyncPendingUseCase(
-    inspectionExecutionRepo, appointmentRepo, tenantRepo, authorizationService, auditService,
+    inspectionExecutionRepo, appointmentRepo, appCredentialRepo, authorizationService, auditService,
   );
   const clearReportSyncPendingUseCase = new ClearReportSyncPendingUseCase(
     inspectionExecutionRepo, appointmentRepo, authorizationService, auditService,
