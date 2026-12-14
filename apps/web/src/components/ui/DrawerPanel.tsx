@@ -76,7 +76,7 @@ export function DrawerPanel({ open, onClose, size = 'narrow', ariaLabel, childre
         ref={panelRef}
         tabIndex={-1}
         className={cn(
-          'fixed right-0 top-0 z-50 h-screen bg-card-bg shadow-xl outline-none transition-transform duration-300',
+          'fixed right-0 top-0 z-50 h-dvh bg-card-bg shadow-xl outline-none transition-transform duration-300',
           sizeClasses[size],
           open ? 'translate-x-0' : 'translate-x-full',
         )}
