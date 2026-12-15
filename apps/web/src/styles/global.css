@@ -6,6 +6,25 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Progressive enhancement for the dynamic-viewport height utility.
+ *
+ * `h-dvh` (height: 100dvh) is how fixed, full-viewport surfaces — the sidebar
+ * rail, drawers, map shells — avoid the mobile-Safari `100vh` overshoot that
+ * hides bottom-pinned controls (e.g. the sidebar config cog on iPad). Browsers
+ * without the `dvh` unit (Safari < 15.4) drop the invalid declaration, so this
+ * rule gives them a `100vh` fallback instead of `height: auto`.
+ *
+ * Declared once here (after `@tailwind utilities`, so it overrides Tailwind's
+ * generated `.h-dvh`) rather than per-component, so every `h-dvh` surface stays
+ * consistent. The order of the two declarations matters: the `100dvh` must come
+ * second so supporting browsers keep using the live viewport.
+ */
+.h-dvh {
+  height: 100vh;
+  height: 100dvh;
+}
+
 @layer base {
   body {
     font-family: var(--font-family);

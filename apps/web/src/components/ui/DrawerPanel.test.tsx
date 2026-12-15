@@ -34,6 +34,20 @@ describe('DrawerPanel', () => {
     expect(panel.className).toContain('w-drawer-wide');
   });
 
+  // The fixed, top-anchored panel must clamp to the dynamic viewport (h-dvh), not
+  // the static 100vh (h-screen): on mobile Safari 100vh overshoots the visible
+  // viewport, pushing the drawer's bottom footer/actions off-screen.
+  it('clamps the panel to the dynamic viewport (h-dvh, not h-screen)', () => {
+    render(
+      <DrawerPanel open onClose={() => {}}>
+        <p>Content</p>
+      </DrawerPanel>,
+    );
+    const panel = screen.getByRole('dialog');
+    expect(panel.className).toContain('h-dvh');
+    expect(panel.className).not.toContain('h-screen');
+  });
+
   it('calls onClose on Escape key', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
