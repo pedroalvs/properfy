@@ -186,7 +186,7 @@ export function Sidebar({ mobile = false, onNavigate, unseenCounts }: SidebarPro
       className={
         mobile
           ? 'flex h-full min-h-full w-full min-w-0 flex-col bg-white'
-          : `fixed left-0 top-0 z-30 flex h-screen w-sidebar flex-col ${isMapRoute ? 'bg-[#F5F5F5]' : 'bg-transparent'}`
+          : `fixed left-0 top-0 z-30 flex h-dvh w-sidebar flex-col ${isMapRoute ? 'bg-[#F5F5F5]' : 'bg-transparent'}`
       }
       data-testid="sidebar"
     >

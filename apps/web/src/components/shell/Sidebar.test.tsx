@@ -69,6 +69,17 @@ describe('Sidebar', () => {
     const sidebar = screen.getByTestId('sidebar');
     expect(sidebar.className).toContain('bg-white');
   });
+
+  // The fixed desktop rail must clamp to the dynamic viewport (h-dvh), not the
+  // static 100vh (h-screen): on mobile Safari / iPad 100vh overshoots the visible
+  // viewport, pushing the bottom-pinned user/config cog off-screen. Matches the
+  // h-dvh convention AppShell and MapScreenLayout already use.
+  it('clamps the desktop rail to the dynamic viewport (h-dvh, not h-screen)', () => {
+    renderWithRouter(<Sidebar />, ['/appointments']);
+    const sidebar = screen.getByTestId('sidebar');
+    expect(sidebar.className).toContain('h-dvh');
+    expect(sidebar.className).not.toContain('h-screen');
+  });
 });
 
 describe('filterNavItems — collapseIfSingle', () => {
