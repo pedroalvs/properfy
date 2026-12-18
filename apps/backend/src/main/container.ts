@@ -2385,6 +2385,7 @@ export function createContainer(logger: Logger): AppContainer {
       jwtService,
       tenantRepo,
       slotRepo: availabilitySlotRepo,
+      apiKeyRepo,
     },
     inspectorNotice: {
       publishInspectorNoticeUseCase,
@@ -2704,6 +2705,7 @@ export function createContainer(logger: Logger): AppContainer {
       resolveRegionsUseCase,
       jwtService,
       tenantRepo,
+      apiKeyRepo,
     },
     contact: {
       createContactUseCase,
