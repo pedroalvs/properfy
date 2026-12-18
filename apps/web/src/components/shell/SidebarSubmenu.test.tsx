@@ -100,4 +100,47 @@ describe('SidebarSubmenu (desktop)', () => {
     expect(document.body.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /configuration/i }));
   });
+
+  it('shifts the flyout up when anchoring at the trigger top would clip it below the viewport', () => {
+    // Trigger near the bottom of a short viewport, with a tall menu: anchoring
+    // at the trigger top (400) would push the menu's bottom (700) past the
+    // viewport bottom (500), so it must move up to innerHeight - height - margin.
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { value: 500, configurable: true });
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const isMenu = this.getAttribute('role') === 'menu';
+        const rect = isMenu
+          ? { top: 0, left: 0, right: 180, bottom: 300, width: 180, height: 300 }
+          : { top: 400, left: 0, right: 75, bottom: 440, width: 75, height: 40 };
+        return { ...rect, x: rect.left, y: rect.top, toJSON: () => rect } as DOMRect;
+      });
+
+    try {
+      renderDesktop();
+      const container = screen.getByRole('button', { name: /configuration/i }).closest('div')!;
+      fireEvent.mouseEnter(container);
+      const menu = document.body.querySelector('[role="menu"]') as HTMLElement;
+      // maxTop = 500 - 300 - 8 = 192, well above the trigger top of 400.
+      expect(menu.style.top).toBe('192px');
+    } finally {
+      rectSpy.mockRestore();
+      Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true });
+    }
+  });
+
+  it('does not close when scrolling inside the flyout, but closes on an outside scroll', () => {
+    renderDesktop();
+    const container = screen.getByRole('button', { name: /configuration/i }).closest('div')!;
+    fireEvent.mouseEnter(container);
+    const menu = document.body.querySelector('[role="menu"]') as HTMLElement;
+    // A scroll originating inside the (overflow-scrollable) menu must keep it open,
+    // even though the capture-phase window listener receives descendant scrolls.
+    fireEvent.scroll(menu);
+    expect(document.body.querySelector('[role="menu"]')).not.toBeNull();
+    // A scroll elsewhere on the page still closes it.
+    fireEvent.scroll(document.body);
+    expect(document.body.querySelector('[role="menu"]')).toBeNull();
+  });
 });
