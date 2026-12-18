@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect } from 'react';
+import { useRef, useState, useCallback, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '@properfy/frontend-standards';
@@ -30,8 +30,13 @@ export function SidebarSubmenu({
   // Desktop-only hover state
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  // Clamped top of the flyout: null until measured, then shifted up so the menu
+  // never overflows the viewport bottom (e.g. the Configuration gear near the
+  // bottom of the rail whose submenu would otherwise be clipped).
+  const [menuTop, setMenuTop] = useState<number | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -42,7 +47,14 @@ export function SidebarSubmenu({
 
   useEffect(() => {
     if (!isOpen) return;
-    const close = () => setIsOpen(false);
+    const close = (event: Event) => {
+      // A scroll inside the (possibly overflow-scrollable) flyout must not close
+      // it: the capture-phase window listener still receives descendant scroll
+      // events even though scroll itself does not bubble. Page/other scrolls and
+      // resizes still close it.
+      if (event.type === 'scroll' && menuRef.current?.contains(event.target as Node)) return;
+      setIsOpen(false);
+    };
     window.addEventListener('scroll', close, { capture: true });
     window.addEventListener('resize', close);
     return () => {
@@ -50,6 +62,21 @@ export function SidebarSubmenu({
       window.removeEventListener('resize', close);
     };
   }, [isOpen]);
+
+  // After the flyout renders, measure it and clamp its top so it stays inside
+  // the viewport: when anchoring at the trigger top would push the menu's
+  // bottom off-screen, move it up (bounded above by an 8px margin). Runs before
+  // paint (useLayoutEffect), so the correction is flicker-free.
+  useLayoutEffect(() => {
+    if (!isOpen || !anchorRect || !menuRef.current) {
+      setMenuTop(null);
+      return;
+    }
+    const margin = 8;
+    const height = menuRef.current.getBoundingClientRect().height;
+    const maxTop = window.innerHeight - height - margin;
+    setMenuTop(Math.max(margin, Math.min(anchorRect.top, maxTop)));
+  }, [isOpen, anchorRect]);
 
   const openSubmenu = useCallback(() => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
@@ -145,13 +172,20 @@ export function SidebarSubmenu({
       {isOpen && anchorRect &&
         createPortal(
           <div
+            ref={menuRef}
             role="menu"
             // ARIA APG menu pattern: the menu is a programmatically focusable
             // container (-1, so not a tab stop — the menuitem links carry the
             // tab order). It anchors the Escape handler below, which bubbles
             // from the focused link to close the flyout and restore trigger focus.
             tabIndex={-1}
-            style={{ position: 'fixed', top: anchorRect.top, left: anchorRect.right }}
+            style={{
+              position: 'fixed',
+              top: menuTop ?? anchorRect.top,
+              left: anchorRect.right,
+              maxHeight: 'calc(100dvh - 16px)',
+              overflowY: 'auto',
+            }}
             className="z-[60] min-w-[180px] rounded-submenu border border-black/10 bg-white/65 px-5 py-5 text-left shadow-[rgba(0,0,0,0.2)_-2px_6px_12px_0] backdrop-blur-[10px]"
             onMouseEnter={cancelClose}
             onMouseLeave={scheduleClose}
