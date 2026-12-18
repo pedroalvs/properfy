@@ -5,8 +5,12 @@ import {
   updateServiceRegionSchema,
   listServiceRegionsQuerySchema,
   resolveRegionsSchema,
+  MAIL_BOT_SCOPE,
 } from '@properfy/shared';
 import { createAuthMiddleware } from '../../../shared/interfaces/auth-middleware';
+import { createApiKeyAuthMiddleware } from '../../../shared/interfaces/api-key-auth-middleware';
+import { requireScopeIfMachine } from '../../../shared/interfaces/require-scope-if-machine';
+import type { IApiKeyRepository } from '../../integration/domain/api-key';
 import { ValidationError } from '../../../shared/domain/errors';
 import { success, paginated } from '../../../shared/interfaces/response';
 import type { CreateServiceRegionUseCase } from '../application/use-cases/create-service-region.use-case';
@@ -30,6 +34,13 @@ export interface ServiceRegionRouteContainer {
   resolveRegionsUseCase: ResolveRegionsUseCase;
   jwtService: JwtService;
   tenantRepo: { findById(id: string): Promise<{ isActive(): boolean } | null> };
+  /**
+   * Enables the read-only machine (X-API-Key) principal on the service-region
+   * read routes (`GET /v1/service-regions`, `POST /v1/service-regions/resolve`)
+   * for the Mail Bot integration. Optional so JWT-only route tests need not wire
+   * it; when absent those routes stay JWT-only.
+   */
+  apiKeyRepo?: Pick<IApiKeyRepository, 'findByHash' | 'touchLastUsed'>;
 }
 
 const regionIdParam = z.object({ id: z.string().uuid() });
@@ -46,10 +57,17 @@ export async function registerServiceRegionRoutes(
     },
   );
 
+  // Read routes also accept a scoped machine (X-API-Key) principal (the Mail Bot
+  // integration); humans keep their JWT + RBAC. The scope gate is a no-op for
+  // human principals (see requireScopeIfMachine).
+  const machineReadAuth = container.apiKeyRepo
+    ? [createApiKeyAuthMiddleware(container.apiKeyRepo, authenticate), requireScopeIfMachine(MAIL_BOT_SCOPE)]
+    : authenticate;
+
   // GET /v1/service-regions — paginated list
   app.get(
     '/v1/service-regions',
-    { preHandler: authenticate },
+    { preHandler: machineReadAuth },
     async (request, reply) => {
       const parsed = listServiceRegionsQuerySchema.safeParse(request.query);
       if (!parsed.success) {
@@ -188,7 +206,7 @@ export async function registerServiceRegionRoutes(
   // POST /v1/service-regions/resolve — resolve regions for appointments
   app.post(
     '/v1/service-regions/resolve',
-    { preHandler: authenticate },
+    { preHandler: machineReadAuth },
     async (request, reply) => {
       const parsed = resolveRegionsSchema.safeParse(request.body);
       if (!parsed.success) {
