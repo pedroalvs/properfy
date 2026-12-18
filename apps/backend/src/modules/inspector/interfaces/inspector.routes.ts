@@ -22,8 +22,12 @@ import {
   paginationSchema,
   updateInspectorAlertThresholdsSchema,
   inspectorAlertThresholdsResponseSchema,
+  MAIL_BOT_SCOPE,
 } from '@properfy/shared';
 import { createAuthMiddleware } from '../../../shared/interfaces/auth-middleware';
+import { createApiKeyAuthMiddleware } from '../../../shared/interfaces/api-key-auth-middleware';
+import { requireScopeIfMachine } from '../../../shared/interfaces/require-scope-if-machine';
+import type { IApiKeyRepository } from '../../integration/domain/api-key';
 import { ForbiddenError, ValidationError } from '../../../shared/domain/errors';
 import { success, paginated } from '../../../shared/interfaces/response';
 import type { CreateInspectorUseCase } from '../application/use-cases/create-inspector.use-case';
@@ -78,6 +82,13 @@ export interface InspectorRouteContainer {
   jwtService: JwtService;
   tenantRepo: { findById(id: string): Promise<{ isActive(): boolean } | null> };
   slotRepo: { findByIdAny(id: string): Promise<{ inspectorId: string } | null> };
+  /**
+   * Enables the read-only machine (X-API-Key) principal on `GET
+   * /v1/availability-slots` for the Mail Bot integration. Optional so JWT-only
+   * route tests need not wire it; when absent the route stays JWT-only. Only
+   * that one flat GET is opted in — every other inspector route stays JWT-only.
+   */
+  apiKeyRepo?: Pick<IApiKeyRepository, 'findByHash' | 'touchLastUsed'>;
 }
 
 const inspectorIdParam = z.object({ inspectorId: z.string().uuid() });
@@ -103,6 +114,14 @@ export async function registerInspectorRoutes(
       return tenant?.isActive() ?? false;
     },
   );
+
+  // The flat `GET /v1/availability-slots` read also accepts a scoped machine
+  // (X-API-Key) principal (the Mail Bot integration); humans keep their JWT +
+  // RBAC (the scope gate is a no-op for human principals). Confined to this one
+  // route — every other inspector route stays JWT-only by construction.
+  const machineReadAuth = container.apiKeyRepo
+    ? [createApiKeyAuthMiddleware(container.apiKeyRepo, authenticate), requireScopeIfMachine(MAIL_BOT_SCOPE)]
+    : authenticate;
 
   // POST /v1/inspectors
   app.post(
@@ -244,7 +263,7 @@ export async function registerInspectorRoutes(
   app.get(
     '/v1/availability-slots',
     {
-      preHandler: authenticate,
+      preHandler: machineReadAuth,
       schema: {
         querystring: listAvailabilitySlotsQuerySchema.extend({
           inspectorId: z.string().uuid().optional(),

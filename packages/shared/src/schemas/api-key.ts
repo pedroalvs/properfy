@@ -27,8 +27,10 @@ export const FY_AGENT_SCOPE = apiKeyScopeSchema.enum['bot:fy'];
 
 /**
  * Scope carried by the "Mail Bot - AutoLabs" integration key — read-only
- * access to `GET /v1/appointments`, `GET /v1/contacts` and
- * `GET /v1/contacts/:id` for a machine principal.
+ * access for a machine principal to `GET /v1/appointments`,
+ * `GET /v1/contacts`, `GET /v1/contacts/:id`, `GET /v1/availability-slots`,
+ * `GET /v1/service-regions` and `POST /v1/service-regions/resolve` (the last
+ * is a read — it resolves regions for the given appointments, writing nothing).
  */
 export const MAIL_BOT_SCOPE = apiKeyScopeSchema.enum['bot:mail'];
 
