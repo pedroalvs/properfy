@@ -168,7 +168,12 @@ describe('RejectUnconfirmedAppointmentsUseCase', () => {
     );
   });
 
-  it('should reject DRAFT appointment with PENDING confirmation for tomorrow', async () => {
+  // In production a DRAFT is never returned by findUnconfirmedForDate (the query
+  // selects only AWAITING_INSPECTOR/SCHEDULED — proven in the DB integration test
+  // reject-unconfirmed-query.integration.test.ts). This use-case-level test only
+  // asserts that the sweep acts on whatever the query hands it; it does NOT
+  // endorse sweeping DRAFT.
+  it('rejects whatever the query returns (DRAFT exclusion lives in the query, not here)', async () => {
     const appt = makeAppointment({ status: 'DRAFT', rentalTenantConfirmationStatus: 'PENDING' });
     vi.mocked(appointmentRepo.findUnconfirmedForDate).mockResolvedValue([appt]);
 

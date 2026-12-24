@@ -213,4 +213,45 @@ describe('PrismaAppointmentRepository.findUnconfirmedForDate (real DB)', () => {
     expect(unconfirmedIds).toContain(apptEligible.id);
     expect(unconfirmedIds).toHaveLength(1);
   });
+
+  it('excludes DRAFT appointments (not yet released) and includes AWAITING_INSPECTOR + SCHEDULED', async () => {
+    const fixture = await seedFixture(harness.prisma);
+    const repo = new PrismaAppointmentRepository(harness.prisma);
+
+    const targetDate = new Date('2026-06-16T00:00:00.000Z');
+
+    const base = {
+      tenant_id: fixture.tenantId,
+      branch_id: fixture.branchId,
+      property_id: fixture.propertyId,
+      service_type_id: fixture.routineConfRequiredServiceTypeId,
+      scheduled_date: targetDate,
+      time_slot_end: '10:00',
+      key_required: false,
+      rental_tenant_confirmation_status: 'PENDING' as const,
+      price_amount: 150.0,
+      payout_amount: 100.0,
+      pricing_rule_snapshot_json: {},
+      created_by_user_id: fixture.userId,
+    };
+
+    // DRAFT — not released, the tenant was never asked to confirm: must be EXCLUDED.
+    const draft = await harness.prisma.appointment.create({
+      data: { ...base, time_slot_start: '09:00', status: 'DRAFT' },
+    });
+    // AWAITING_INSPECTOR — released, unconfirmed: included.
+    const awaiting = await harness.prisma.appointment.create({
+      data: { ...base, time_slot_start: '10:00', status: 'AWAITING_INSPECTOR' },
+    });
+    // SCHEDULED — accepted, unconfirmed: included.
+    const scheduled = await harness.prisma.appointment.create({
+      data: { ...base, time_slot_start: '11:00', status: 'SCHEDULED' },
+    });
+
+    const unconfirmedIds = (await repo.findUnconfirmedForDate(targetDate)).map((a) => a.id);
+
+    expect(unconfirmedIds).not.toContain(draft.id);
+    expect(unconfirmedIds).toContain(awaiting.id);
+    expect(unconfirmedIds).toContain(scheduled.id);
+  });
 });
