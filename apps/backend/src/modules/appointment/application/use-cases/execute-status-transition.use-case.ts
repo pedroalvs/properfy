@@ -343,20 +343,21 @@ export class ExecuteStatusTransitionUseCase {
       // Ingoing/Outgoing: no tenant confirmation needed — proceed directly
     }
 
-    // 6c. Re-activation past-date guard. Bringing an appointment back into the
-    // active set (DRAFT/REJECTED/CANCELLED → AWAITING_INSPECTOR/SCHEDULED) must
-    // not place it on a date that has already passed: a stale-dated job would
-    // re-enter the board and be swept / executed for a day in the past. The
-    // operator has to refresh the date first (reschedule paths already validate
-    // it). Placed AFTER the structural guards (3c service group, 6/6b inspector
-    // + tenant confirmation) so those errors still take precedence. Anchored to
-    // the AGENCY timezone (never the actor's), date-only: today is allowed and
-    // the slot time-of-day is deliberately ignored (TIME_IN_PAST is not raised
-    // here). AWAITING_INSPECTOR → SCHEDULED (the already-active accept step) is
-    // intentionally excluded — its date was validated when the job was released.
+    // 6c. Re-activation past-date guard. Releasing an appointment back onto the
+    // board (DRAFT/REJECTED → AWAITING_INSPECTOR — the only two re-activation
+    // edges in TRANSITION_RULES) must not place it on a date that has already
+    // passed: a stale-dated job would re-enter the board and be swept / executed
+    // for a day in the past. The operator has to refresh the date first
+    // (reschedule paths already validate it). Placed AFTER the structural guards
+    // (3c service group, 6/6b inspector + tenant confirmation) so those errors
+    // still take precedence. Anchored to the AGENCY timezone (never the actor's),
+    // date-only: today is allowed and the slot time-of-day is deliberately
+    // ignored (TIME_IN_PAST is not raised here). The accept step
+    // (AWAITING_INSPECTOR → SCHEDULED) is not a re-activation and is not guarded
+    // — its date was validated at release.
     if (
-      (appointment.status === 'DRAFT' || appointment.status === 'REJECTED' || appointment.status === 'CANCELLED') &&
-      (targetStatus === 'AWAITING_INSPECTOR' || targetStatus === 'SCHEDULED')
+      (appointment.status === 'DRAFT' || appointment.status === 'REJECTED') &&
+      targetStatus === 'AWAITING_INSPECTOR'
     ) {
       const tz = (await this.tenantTimezoneLookup?.getTenantTimezone(appointment.tenantId)) ?? PLATFORM_TIMEZONE;
       // scheduled_date is a civil date stored at UTC midnight → its UTC Y-M-D is the civil date.
