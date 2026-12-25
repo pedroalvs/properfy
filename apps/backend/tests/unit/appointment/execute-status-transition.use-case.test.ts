@@ -11,13 +11,32 @@ import {
   AppointmentInspectorRequiredError,
   AppointmentTenantConfirmationRequiredError,
   AppointmentServiceGroupRequiredError,
+  AppointmentDateInPastError,
 } from '../../../src/modules/appointment/domain/appointment.errors';
 import { UserEntity } from '../../../src/modules/auth/domain/user.entity';
 import type { AppointmentWithRelations } from '../../../src/modules/appointment/domain/appointment.repository';
 import type { AuthContext } from '@properfy/shared';
+import { todayInTzDateString, PLATFORM_TIMEZONE } from '@properfy/shared';
 import { AuthorizationService } from '../../../src/shared/domain/authorization.service';
 import { ForbiddenError } from '../../../src/shared/domain/errors';
 import { DomainEventBus, APPOINTMENT_EVENTS } from '../../../src/shared/application/events/domain-event-bus';
+
+// --- Date helpers (anchored to "today" in the platform tz, so the re-activation
+// date guard reads them deterministically regardless of when the suite runs) ---
+
+const TODAY_CIVIL = todayInTzDateString(PLATFORM_TIMEZONE);
+function civilToUtcMidnight(civil: string): Date {
+  return new Date(`${civil}T00:00:00.000Z`);
+}
+function shiftCivilDays(civil: string, days: number): string {
+  const d = civilToUtcMidnight(civil);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+/** scheduled_date is a civil date stored at UTC midnight. */
+const TODAY_SCHEDULED_DATE = civilToUtcMidnight(TODAY_CIVIL);
+const FUTURE_SCHEDULED_DATE = civilToUtcMidnight(shiftCivilDays(TODAY_CIVIL, 30));
+const PAST_SCHEDULED_DATE = civilToUtcMidnight(shiftCivilDays(TODAY_CIVIL, -10));
 
 // --- Helpers ---
 
@@ -30,7 +49,9 @@ function makeAppointment(overrides: Partial<ConstructorParameters<typeof Appoint
     serviceTypeId: 'st-1',
     inspectorId: null,
     status: 'DRAFT',
-    scheduledDate: new Date('2026-04-01'),
+    // Future by default so the re-activation past-date guard (check 6c) does not
+    // trip on activation transitions; past-date cases override this explicitly.
+    scheduledDate: FUTURE_SCHEDULED_DATE,
     timeSlotStart: '09:00', timeSlotEnd: '12:00',
     keyRequired: false,
     meetingLocation: null,
@@ -2498,5 +2519,100 @@ describe('ExecuteStatusTransitionUseCase – F07-1 rejection codes', () => {
         actor: makeActor('OP'),
       }),
     ).rejects.toMatchObject({ code: 'REJECTION_CODE_NOT_ALLOWED', statusCode: 422 });
+  });
+});
+
+// =============================================================================
+// Re-activation past-date guard
+//
+// When an appointment "comes back to use" (DRAFT/REJECTED → AWAITING_INSPECTOR),
+// its scheduled_date must not already be in the past (agency tz). This stops a
+// stale-dated job from re-entering the active set and being swept/executed on a
+// date that has passed. Date-only: today is allowed; the time-of-day is ignored.
+// =============================================================================
+
+describe('ExecuteStatusTransitionUseCase – re-activation past-date guard', () => {
+  it('throws AppointmentDateInPastError when DRAFT → AWAITING_INSPECTOR with a past date', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'DRAFT', serviceGroupId: 'sg-1', scheduledDate: PAST_SCHEDULED_DATE }),
+    );
+    const uc = makeUseCase({ withServiceGroupRepo: true });
+    await expect(
+      uc.execute({ appointmentId: 'appt-1', targetStatus: 'AWAITING_INSPECTOR', actor: makeActor('OP') }),
+    ).rejects.toThrow(AppointmentDateInPastError);
+    expect(appointmentRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('throws AppointmentDateInPastError when REJECTED → AWAITING_INSPECTOR with a past date', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'REJECTED', serviceGroupId: 'sg-1', scheduledDate: PAST_SCHEDULED_DATE }),
+    );
+    const uc = makeUseCase({ withServiceGroupRepo: true });
+    await expect(
+      uc.execute({
+        appointmentId: 'appt-1',
+        targetStatus: 'AWAITING_INSPECTOR',
+        reason: 'Reopening for reassignment',
+        actor: makeActor('OP'),
+      }),
+    ).rejects.toMatchObject({ code: 'APPOINTMENT_DATE_IN_PAST', statusCode: 422 });
+    expect(appointmentRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('allows DRAFT → AWAITING_INSPECTOR when the date is today (date-only; time-of-day ignored)', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'DRAFT', serviceGroupId: 'sg-1', scheduledDate: TODAY_SCHEDULED_DATE }),
+    );
+    const uc = makeUseCase({ withServiceGroupRepo: true });
+    const result = await uc.execute({ appointmentId: 'appt-1', targetStatus: 'AWAITING_INSPECTOR', actor: makeActor('OP') });
+    expect(result.status).toBe('AWAITING_INSPECTOR');
+  });
+
+  it('allows DRAFT → AWAITING_INSPECTOR when the date is in the future', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'DRAFT', serviceGroupId: 'sg-1', scheduledDate: FUTURE_SCHEDULED_DATE }),
+    );
+    const uc = makeUseCase({ withServiceGroupRepo: true });
+    const result = await uc.execute({ appointmentId: 'appt-1', targetStatus: 'AWAITING_INSPECTOR', actor: makeActor('OP') });
+    expect(result.status).toBe('AWAITING_INSPECTOR');
+  });
+
+  it('does NOT block a non-activation transition with a past date (DRAFT → CANCELLED)', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'DRAFT', scheduledDate: PAST_SCHEDULED_DATE }),
+    );
+    const result = await makeUseCase().execute({
+      appointmentId: 'appt-1',
+      targetStatus: 'CANCELLED',
+      reason: 'Client request',
+      actor: makeActor('CL_ADMIN'),
+    });
+    expect(result.status).toBe('CANCELLED');
+  });
+
+  it('does NOT block a non-activation transition with a past date (DONE → REJECTED)', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'DONE', doneCheckedByUserId: 'checker-1', scheduledDate: PAST_SCHEDULED_DATE }),
+    );
+    const result = await makeUseCase().execute({
+      appointmentId: 'appt-1',
+      targetStatus: 'REJECTED',
+      reason: 'Fraud detected',
+      actor: makeActor('AM'),
+    });
+    expect(result.status).toBe('REJECTED');
+  });
+
+  it('does NOT block AWAITING_INSPECTOR → SCHEDULED with a past date (already-active accept step is out of scope)', async () => {
+    appointmentRepo.findById.mockResolvedValue(
+      makeWithRelations({ status: 'AWAITING_INSPECTOR', inspectorId: null, scheduledDate: PAST_SCHEDULED_DATE }),
+    );
+    const result = await makeUseCase().execute({
+      appointmentId: 'appt-1',
+      targetStatus: 'SCHEDULED',
+      inspectorId: 'insp-1',
+      actor: makeActor('OP'),
+    });
+    expect(result.status).toBe('SCHEDULED');
   });
 });

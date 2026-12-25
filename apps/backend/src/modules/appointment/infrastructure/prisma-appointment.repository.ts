@@ -891,7 +891,11 @@ export class PrismaAppointmentRepository implements IAppointmentRepository {
         scheduled_date: { gte: startOfDay, lt: endOfDay },
         rental_tenant_confirmation_status: { not: 'CONFIRMED' },
         key_required: false,
-        status: { notIn: ['DONE', 'CANCELLED', 'REJECTED'] },
+        // Only RELEASED jobs are swept. A DRAFT is not yet on the board — the
+        // tenant was never asked to confirm it — so the T-1 non-response reject
+        // must never touch it (it previously did via `notIn`, which included
+        // DRAFT). Terminal statuses are excluded by this same positive `in`.
+        status: { in: ['AWAITING_INSPECTOR', 'SCHEDULED'] },
         deleted_at: null,
         ...(tenantIds ? { tenant_id: { in: tenantIds } } : {}),
         service_type: {

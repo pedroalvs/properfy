@@ -1189,6 +1189,7 @@ export function createContainer(logger: Logger): AppContainer {
     prisma,
     serviceGroupRepo,
     logger,
+    tenantTimezoneLookup,
   );
 
   // Constructed after the transition use case because the operator-recorded

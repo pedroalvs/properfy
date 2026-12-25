@@ -23,13 +23,15 @@ import {
   AppointmentInspectorRequiredError,
   AppointmentTenantConfirmationRequiredError,
   AppointmentServiceGroupRequiredError,
+  AppointmentDateInPastError,
 } from '../../domain/appointment.errors';
 import type { AuditService } from '../../../../shared/infrastructure/audit';
 import type { Logger } from '../../../../shared/infrastructure/logger';
 import type { AppointmentTransitionEvent } from '@properfy/shared';
 import type { DomainEventBus } from '../../../../shared/application/events/domain-event-bus';
 import { APPOINTMENT_EVENTS } from '../../../../shared/application/events/domain-event-bus';
-import { SYSTEM_ONLY_REJECTION_CODES, RejectionReasonCode, allowedRejectionCodesFrom } from '@properfy/shared';
+import { SYSTEM_ONLY_REJECTION_CODES, RejectionReasonCode, allowedRejectionCodesFrom, validateNewSchedule, PLATFORM_TIMEZONE } from '@properfy/shared';
+import type { ITenantTimezoneLookup } from '../../../../shared/application/tenant-timezone';
 
 export interface ExecuteStatusTransitionInput {
   appointmentId: string;
@@ -123,6 +125,11 @@ export class ExecuteStatusTransitionUseCase {
      */
     private readonly serviceGroupRepo?: IServiceGroupStatusReader,
     private readonly logger?: Logger,
+    /**
+     * Optional. Resolves the agency timezone for the re-activation past-date
+     * guard; falls back to PLATFORM_TIMEZONE when unwired (see check 6c).
+     */
+    private readonly tenantTimezoneLookup?: ITenantTimezoneLookup,
   ) {}
 
   /**
@@ -334,6 +341,31 @@ export class ExecuteStatusTransitionUseCase {
         }
       }
       // Ingoing/Outgoing: no tenant confirmation needed — proceed directly
+    }
+
+    // 6c. Re-activation past-date guard. Releasing an appointment back onto the
+    // board (DRAFT/REJECTED → AWAITING_INSPECTOR — the only two re-activation
+    // edges in TRANSITION_RULES) must not place it on a date that has already
+    // passed: a stale-dated job would re-enter the board and be swept / executed
+    // for a day in the past. The operator has to refresh the date first
+    // (reschedule paths already validate it). Placed AFTER the structural guards
+    // (3c service group, 6/6b inspector + tenant confirmation) so those errors
+    // still take precedence. Anchored to the AGENCY timezone (never the actor's),
+    // date-only: today is allowed and the slot time-of-day is deliberately
+    // ignored (TIME_IN_PAST is not raised here). The accept step
+    // (AWAITING_INSPECTOR → SCHEDULED) is not a re-activation and is not guarded
+    // — its date was validated at release.
+    if (
+      (appointment.status === 'DRAFT' || appointment.status === 'REJECTED') &&
+      targetStatus === 'AWAITING_INSPECTOR'
+    ) {
+      const tz = (await this.tenantTimezoneLookup?.getTenantTimezone(appointment.tenantId)) ?? PLATFORM_TIMEZONE;
+      // scheduled_date is a civil date stored at UTC midnight → its UTC Y-M-D is the civil date.
+      const civilDate = appointment.scheduledDate.toISOString().slice(0, 10);
+      const dateCheck = validateNewSchedule({ date: civilDate, timeSlot: appointment.timeSlotStart, tz });
+      if (!dateCheck.ok && dateCheck.code === 'DATE_IN_PAST') {
+        throw new AppointmentDateInPastError();
+      }
     }
 
     // 7. Build update data
