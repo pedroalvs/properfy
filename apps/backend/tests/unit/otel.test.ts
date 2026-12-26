@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_SERVICE_NAME,
+  UNMATCHED_ROUTE_LABEL,
   initTracing,
   isTracingEnabled,
+  sanitizeSpanUrlAttributes,
   shutdownTracing,
 } from '../../src/shared/infrastructure/otel';
 
@@ -59,5 +61,63 @@ describe('otel tracing bootstrap', () => {
 
   it('exposes the service name used as the trace resource', () => {
     expect(DEFAULT_SERVICE_NAME).toBe('properfy-api');
+  });
+
+  describe('sanitizeSpanUrlAttributes (no secret reaches the trace backend)', () => {
+    const PORTAL_TOKEN = 'ptkn_SECRET_abcdefghijklmnop';
+    const WEBHOOK_TOKEN = 'whtkn_SECRET_0123456789';
+
+    it('replaces a portal path token with the matched route template', () => {
+      const attributes: Record<string, unknown> = {
+        'url.path': `/v1/rental-tenant-portal/${PORTAL_TOKEN}/confirm-appointment`,
+        'http.route': '/v1/rental-tenant-portal/:token/confirm-appointment',
+        'http.request.method': 'POST',
+      };
+      sanitizeSpanUrlAttributes(attributes);
+      expect(attributes['url.path']).toBe('/v1/rental-tenant-portal/:token/confirm-appointment');
+      // The exported span carries no attribute value containing the token.
+      for (const value of Object.values(attributes)) {
+        expect(String(value)).not.toContain(PORTAL_TOKEN);
+      }
+    });
+
+    it('drops the query string (webhook bearer token) outright', () => {
+      const attributes: Record<string, unknown> = {
+        'url.path': '/v1/webhooks/mobilemessage',
+        'url.query': `token=${WEBHOOK_TOKEN}`,
+        'http.route': '/v1/webhooks/mobilemessage',
+      };
+      sanitizeSpanUrlAttributes(attributes);
+      expect(attributes['url.query']).toBeUndefined();
+      for (const value of Object.values(attributes)) {
+        expect(String(value)).not.toContain(WEBHOOK_TOKEN);
+      }
+    });
+
+    it('collapses a raw URL with no matched route to __unmatched__', () => {
+      const attributes: Record<string, unknown> = {
+        'url.full': `https://api.example/v1/rental-tenant-portal/${PORTAL_TOKEN}/typo?x=${WEBHOOK_TOKEN}`,
+        'url.path': `/v1/rental-tenant-portal/${PORTAL_TOKEN}/typo`,
+      };
+      sanitizeSpanUrlAttributes(attributes);
+      expect(attributes['url.full']).toBe(UNMATCHED_ROUTE_LABEL);
+      expect(attributes['url.path']).toBe(UNMATCHED_ROUTE_LABEL);
+      for (const value of Object.values(attributes)) {
+        expect(String(value)).not.toContain(PORTAL_TOKEN);
+        expect(String(value)).not.toContain(WEBHOOK_TOKEN);
+      }
+    });
+
+    it('leaves non-URL attributes untouched', () => {
+      const attributes: Record<string, unknown> = {
+        'http.response.status_code': 200,
+        'db.system': 'postgresql',
+      };
+      sanitizeSpanUrlAttributes(attributes);
+      expect(attributes).toEqual({
+        'http.response.status_code': 200,
+        'db.system': 'postgresql',
+      });
+    });
   });
 });

@@ -35,6 +35,14 @@ export async function registerPlugins(app: FastifyInstance): Promise<void> {
     const instrumentation = new FastifyOtelInstrumentation({
       ignorePaths: (route) =>
         route.url === '/health' || route.url === '/ready' || route.url === '/metrics',
+      // @fastify/otel seeds url.path with the RAW request.url, which carries the
+      // rental-tenant portal :token in the path and bearer tokens in the query
+      // string. Overwrite it with the bounded route template (or __unmatched__)
+      // so no secret reaches the trace backend. Same helper that bounds the
+      // Prometheus route label. otel.ts's exporter sanitizer is the second guard.
+      requestHook: (span, request) => {
+        span.setAttribute('url.path', resolveMetricRoute(request.routeOptions?.url));
+      },
     });
     await app.register(instrumentation.plugin());
   }
