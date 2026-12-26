@@ -10,6 +10,7 @@ import { requestContextMixin } from '../shared/infrastructure/logger-mixin';
 import { checkMandatoryTemplates, syncPlatformTemplates } from '../shared/infrastructure/template-startup-check';
 import { startMetricsServer } from '../shared/infrastructure/metrics-server';
 import { setDlqProvider } from '../shared/infrastructure/prometheus';
+import { resolvePgBossSchema } from '../shared/infrastructure/queue';
 
 const SHUTDOWN_TIMEOUT_MS = 30_000;
 
@@ -160,7 +161,10 @@ async function start() {
   // Private Prometheus endpoint (Fly managed Prometheus scrapes it over 6PN).
   // Started only when METRICS_PORT is set; the DLQ gauge reads pg-boss at scrape.
   if (env.METRICS_PORT) {
-    const pgbossSchema = env.PGBOSS_SCHEMA;
+    // Resolve the schema the SAME way pg-boss does (env override or derived
+    // default) — reading env.PGBOSS_SCHEMA raw would query "undefined".job when
+    // the var is unset (the documented fallback) and silently zero the gauge.
+    const pgbossSchema = resolvePgBossSchema();
     setDlqProvider(async () => {
       try {
         const rows = await container.prisma.$queryRawUnsafe<{ c: number }[]>(

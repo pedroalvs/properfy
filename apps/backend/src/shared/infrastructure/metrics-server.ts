@@ -35,6 +35,7 @@ export const DEFAULT_METRICS_PATH = '/metrics/prometheus';
  */
 export function createMetricsRequestHandler(
   path: string = DEFAULT_METRICS_PATH,
+  logger?: MetricsServerLogger,
 ): http.RequestListener {
   return (req, res) => {
     // Strip any query string; compare only the path.
@@ -55,8 +56,7 @@ export function createMetricsRequestHandler(
         res.statusCode = 500;
         res.end('metrics error');
         // Surface but never crash the scrape path.
-        // eslint-disable-next-line no-console
-        console.error('metrics render failed', err);
+        logger?.error(err, 'metrics render failed');
       });
   };
 }
@@ -69,7 +69,7 @@ export function startMetricsServer(options: MetricsServerOptions): http.Server {
   const path = options.path ?? DEFAULT_METRICS_PATH;
   const host = options.host ?? '::';
   enableDefaultMetrics();
-  const server = http.createServer(createMetricsRequestHandler(path));
+  const server = http.createServer(createMetricsRequestHandler(path, options.logger));
   server.listen(options.port, host, () => {
     options.logger?.info(
       { port: options.port, host, path },
