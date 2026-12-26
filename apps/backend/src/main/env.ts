@@ -18,6 +18,15 @@ const envSchema = z.object({
    * never publicly routable). Unset (local/tests) ⇒ no metrics server starts.
    */
   METRICS_PORT: z.coerce.number().int().positive().optional(),
+  /**
+   * OpenTelemetry OTLP/HTTP trace endpoint. Presence is the single on/off switch
+   * for tracing (`isTracingEnabled()`, `shared/infrastructure/otel.ts`): unset ⇒
+   * the SDK never starts and @fastify/otel is not registered. The endpoint and
+   * its auth header (`OTEL_EXPORTER_OTLP_HEADERS`, read directly by the exporter)
+   * are Fly secrets, never committed to fly.*.toml. Recommended backend: Grafana
+   * Cloud Tempo. `OTEL_SERVICE_NAME` optionally overrides the 'properfy-api' name.
+   */
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   NODE_ENV: z.enum(['development', 'staging', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().optional(),

@@ -11,6 +11,7 @@ import { checkMandatoryTemplates, syncPlatformTemplates } from '../shared/infras
 import { startMetricsServer } from '../shared/infrastructure/metrics-server';
 import { setDlqProvider } from '../shared/infrastructure/prometheus';
 import { resolvePgBossSchema } from '../shared/infrastructure/queue';
+import { initTracing, shutdownTracing } from '../shared/infrastructure/otel';
 
 const SHUTDOWN_TIMEOUT_MS = 30_000;
 
@@ -27,6 +28,7 @@ export function createShutdownHandler(
   app: ShutdownApp,
   logger: ShutdownLogger,
   enableQueue: boolean,
+  onBeforeExit?: () => Promise<void>,
 ) {
   return async (signal: string) => {
     logger.info({ signal }, 'Shutdown signal received, draining...');
@@ -40,6 +42,8 @@ export function createShutdownHandler(
         const { stopQueue } = await import('../shared/infrastructure/queue.js');
         await stopQueue();
       }
+      // Flush any buffered spans before the process exits (no-op when tracing off).
+      if (onBeforeExit) await onBeforeExit();
     } catch (err) {
       logger.error(err, 'Error during shutdown');
     } finally {
@@ -101,6 +105,11 @@ export async function buildApp() {
 }
 
 async function start() {
+  // Start the OpenTelemetry SDK BEFORE anything it must instrument — the Prisma
+  // client is created inside createApp()/createContainer(), and PrismaInstrumentation
+  // taps the engine at init. No-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
+  initTracing();
+
   const { app, container } = await createApp();
 
   const env = getEnv();
@@ -178,7 +187,12 @@ async function start() {
     startMetricsServer({ port: env.METRICS_PORT, logger: app.log });
   }
 
-  const shutdown = createShutdownHandler(app, app.log, env.ENABLE_JOB_QUEUE === 'true');
+  const shutdown = createShutdownHandler(
+    app,
+    app.log,
+    env.ENABLE_JOB_QUEUE === 'true',
+    shutdownTracing,
+  );
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
   process.on('SIGINT', () => void shutdown('SIGINT'));
 }
