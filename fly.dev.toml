@@ -22,6 +22,9 @@ primary_region = 'iad'
   PORT = '3000'
   LOG_LEVEL = 'info'
   JWT_ACCESS_TOKEN_TTL_MINUTES = '60'
+  # Private Prometheus port (scraped by Fly's managed Prometheus over 6PN).
+  # Deliberately NOT in [http_service], so it is never publicly routable.
+  METRICS_PORT = '9091'
   # Supabase egress control: slow pg-boss job polling from the 2s default to 15s.
   # DEV runs on the Free plan (5 GB egress/mo) and the ~30 queues polling 24/7
   # are its dominant egress source. Jobs just start a few seconds later here.
@@ -44,6 +47,10 @@ primary_region = 'iad'
   method = 'GET'
   timeout = '10s'
   path = '/ready'
+
+[[metrics]]
+  port = 9091
+  path = '/metrics/prometheus'
 
 [[vm]]
   size = 'shared-cpu-1x'

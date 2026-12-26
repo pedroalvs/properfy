@@ -8,6 +8,9 @@ import { validateEnv, getEnv } from './env';
 import { runWithRequestContext } from '../shared/infrastructure/request-context';
 import { requestContextMixin } from '../shared/infrastructure/logger-mixin';
 import { checkMandatoryTemplates, syncPlatformTemplates } from '../shared/infrastructure/template-startup-check';
+import { startMetricsServer } from '../shared/infrastructure/metrics-server';
+import { setDlqProvider } from '../shared/infrastructure/prometheus';
+import { resolvePgBossSchema } from '../shared/infrastructure/queue';
 
 const SHUTDOWN_TIMEOUT_MS = 30_000;
 
@@ -153,6 +156,26 @@ async function start() {
   } catch (err) {
     app.log.error(err);
     process.exit(1);
+  }
+
+  // Private Prometheus endpoint (Fly managed Prometheus scrapes it over 6PN).
+  // Started only when METRICS_PORT is set; the DLQ gauge reads pg-boss at scrape.
+  if (env.METRICS_PORT) {
+    // Resolve the schema the SAME way pg-boss does (env override or derived
+    // default) — reading env.PGBOSS_SCHEMA raw would query "undefined".job when
+    // the var is unset (the documented fallback) and silently zero the gauge.
+    const pgbossSchema = resolvePgBossSchema();
+    setDlqProvider(async () => {
+      try {
+        const rows = await container.prisma.$queryRawUnsafe<{ c: number }[]>(
+          `SELECT count(*)::int AS c FROM "${pgbossSchema}".job WHERE state = 'failed'`,
+        );
+        return rows[0]?.c ?? 0;
+      } catch {
+        return null;
+      }
+    });
+    startMetricsServer({ port: env.METRICS_PORT, logger: app.log });
   }
 
   const shutdown = createShutdownHandler(app, app.log, env.ENABLE_JOB_QUEUE === 'true');

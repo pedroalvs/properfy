@@ -11,6 +11,13 @@ const envSchema = z.object({
   /** Access token TTL in minutes (default: 60) */
   JWT_ACCESS_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(60),
   PORT: z.coerce.number().int().positive().default(3000),
+  /**
+   * Dedicated private port for the Prometheus metrics server. When set, a second
+   * HTTP listener serves the exposition for Fly's managed Prometheus over the
+   * private 6PN network (the port is NOT in fly.toml's [http_service], so it is
+   * never publicly routable). Unset (local/tests) ⇒ no metrics server starts.
+   */
+  METRICS_PORT: z.coerce.number().int().positive().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   NODE_ENV: z.enum(['development', 'staging', 'production', 'test']).default('development'),
   CORS_ORIGIN: z.string().optional(),
