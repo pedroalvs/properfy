@@ -812,8 +812,13 @@ Two views of the same signals, both fed by the single `MetricsCollector` (`share
 
 ### Tracing
 
-- OpenTelemetry for API and workers on critical flows (TASK PR-2, stacked on this metrics PR).
-- Correlate `trace_id` with logs.
+OpenTelemetry request + DB tracing, **plugin-based and ESM-safe** — no `import-in-the-middle` loader hook, no `--import` preload, no Dockerfile change. `shared/infrastructure/otel.ts` owns the SDK:
+
+- **One on/off switch:** `isTracingEnabled()` = `Boolean(OTEL_EXPORTER_OTLP_ENDPOINT)`. Unset (local, tests, any env without the secret) ⇒ the SDK never starts, `@fastify/otel` is never registered (dynamic import, so it stays out of the module graph), and the trace fields are simply absent from logs. Nothing to configure to keep tracing off.
+- **`initTracing()`** (first line of `start()` in `server.ts`, **before** `createApp()`/the Prisma client, since `@prisma/instrumentation` taps the engine at init) starts a `NodeSDK` with an `OTLPTraceExporter` (OTLP/HTTP; reads `OTEL_EXPORTER_OTLP_ENDPOINT` + `OTEL_EXPORTER_OTLP_HEADERS` itself), a resource of `service.name` (`properfy-api`, override via `OTEL_SERVICE_NAME`) + `service.version` + `deployment.environment.name`, and `PrismaInstrumentation` for DB spans. It is idempotent and returns `false` on a no-op. **`shutdownTracing()`** flushes buffered spans on SIGTERM/SIGINT (wired as `createShutdownHandler`'s optional `onBeforeExit`).
+- **Request spans** come from `@fastify/otel` (`FastifyOtelInstrumentation.plugin()`), registered **first** in `registerPlugins` (so the server span is the outermost wrapper and precedes route registration) and only when `isTracingEnabled()`.
+- **Log↔trace correlation** is free via the pino `mixin` (`logger-mixin.ts`): `requestContextMixin` stamps `trace_id`/`span_id` from the ambient `trace.getActiveSpan()?.spanContext()` (guarded by `isSpanContextValid`, so a non-recording/all-zero context never leaks a meaningless id), alongside the existing `request_id`/`tenant_id`/`user_id`. No handler passes a span around.
+- **The endpoint and its auth header are Fly secrets** (`fly secrets set OTEL_EXPORTER_OTLP_ENDPOINT=… OTEL_EXPORTER_OTLP_HEADERS=…`), **never** in `fly.*.toml`. Recommended backend: Grafana Cloud Tempo (free tier), queryable from the same `fly-metrics.net` Grafana as the Prometheus metrics. Outbound HTTP-client spans are deferred.
 
 ### Alerts
 

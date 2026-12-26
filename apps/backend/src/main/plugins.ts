@@ -12,6 +12,7 @@ import {
 } from 'fastify-type-provider-zod';
 import { getEnv } from './env';
 import { metrics, resolveMetricRoute } from '../shared/infrastructure/metrics';
+import { isTracingEnabled } from '../shared/infrastructure/otel';
 import { TooManyRequestsError, ForbiddenError } from '../shared/domain/errors';
 import { clientIp } from '../shared/interfaces/client-ip';
 
@@ -21,6 +22,22 @@ export async function registerPlugins(app: FastifyInstance): Promise<void> {
   // Zod type provider compilers
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+
+  // Request tracing (@fastify/otel): produces a server span per request, hooking
+  // Fastify's lifecycle rather than patching modules — ESM-safe, no loader hook.
+  // Registered FIRST so the span is the outermost wrapper, and only when tracing
+  // is enabled (initTracing() in server.ts set the global provider this reads);
+  // the dynamic import keeps @fastify/otel out of the graph otherwise.
+  if (isTracingEnabled()) {
+    const { default: FastifyOtelInstrumentation } = await import('@fastify/otel');
+    // Service name comes from the SDK resource (otel.ts), not here. Skip probe/
+    // metrics paths so health checks and scrapes don't each open a span.
+    const instrumentation = new FastifyOtelInstrumentation({
+      ignorePaths: (route) =>
+        route.url === '/health' || route.url === '/ready' || route.url === '/metrics',
+    });
+    await app.register(instrumentation.plugin());
+  }
 
   // Security headers
   await app.register(helmet, {
