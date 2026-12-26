@@ -802,14 +802,17 @@ await boss.schedule('notification.reminder', '0 8 * * *', {})
 
 ### Metrics
 
-- API: latency (p50/p95/p99), error rate (4xx/5xx), throughput
-- Workers/queue: queue size, message age, retries, failures, DLQ
-- Notifications: sent, delivered, failed, avg delivery time
+Two views of the same signals, both fed by the single `MetricsCollector` (`shared/infrastructure/metrics.ts`):
+
+- **JSON** `GET /metrics` (public route, no auth) — `MetricsCollector.getSnapshot()`, for humans/debug. Unchanged; tests in `tests/unit/metrics.test.ts` assert its exact shape.
+- **Prometheus** text exposition — `shared/infrastructure/prometheus.ts` (prom-client, own `Registry`, all metrics prefixed `properfy_`). `MetricsCollector` mirrors every signal into prom-client alongside the in-memory maps: HTTP and job latency are **Histograms** (`properfy_http_request_duration_seconds`, `properfy_job_duration_seconds` → real p50/p95/p99 via `histogram_quantile`), the rest Counters/Gauges (routing calls/failures, SMS parts, tenant-ETA notices, notification errors, geocoding failures, JWT key days, DLQ depth). `collectDefaultMetrics` adds process/runtime metrics. Counters are **monotonic** — `reset()` is never called in prod; when it is (one unit test) it also calls `resetPromMetrics()`.
+- **Served privately, never publicly.** The exposition is on a **dedicated port `METRICS_PORT` (9091)** via a standalone `http` server (`shared/infrastructure/metrics-server.ts`, path `/metrics/prometheus`), NOT a Fastify route — because anything on the public `internal_port` 3000 is edge-routable. The port is absent from `[http_service]`, so Fly's managed Prometheus reaches it over the private 6PN network while the public edge never routes to it. Started only when `METRICS_PORT` is set (all three `fly.*.toml`); unset locally/in tests, so nothing extra listens. Grafana is Fly's hosted `fly-metrics.net` (no infra to deploy). The DLQ gauge (`properfy_pgboss_failed_jobs`) and JWT gauge are pull-based (`setDlqProvider`/`setJwtGaugeProvider`, wired in `server.ts`/`routes.ts`, read at scrape time).
+- Adding a signal: add the counter/gauge/histogram to `prometheus.ts`, increment it in the matching `MetricsCollector` method (one call site), done.
 
 ### Tracing
 
-- OpenTelemetry for API and workers on critical flows
-- Correlate `trace_id` with logs
+- OpenTelemetry for API and workers on critical flows (TASK PR-2, stacked on this metrics PR).
+- Correlate `trace_id` with logs.
 
 ### Alerts
 

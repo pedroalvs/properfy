@@ -1,3 +1,21 @@
+import {
+  httpRequestDuration,
+  httpActiveRequests,
+  jobDuration,
+  routingProviderCalls,
+  routingProviderFailures,
+  routingMatrixElements as promRoutingMatrixElements,
+  dayPlansApproximate,
+  smsParts,
+  tenantEtaNotices,
+  notificationHandlerErrors,
+  notificationAgencyForwardFailed,
+  notificationMissingVariables,
+  geocodingFailedProperties,
+  setJwtDaysProvider,
+  resetPromMetrics,
+} from './prometheus';
+
 const startTime = Date.now();
 
 interface HttpMetricKey {
@@ -67,16 +85,19 @@ export class MetricsCollector {
   /** Register a function that returns the current JWT previous key days remaining. Called on each snapshot. */
   setJwtGaugeProvider(provider: () => number | null): void {
     this.jwtGaugeProvider = provider;
+    setJwtDaysProvider(provider);
   }
 
   /** Update the cached count of properties in FAILED geocoding status. */
   setGeocodingFailedCount(count: number): void {
     this.geocodingFailedCount = count;
+    geocodingFailedProperties.set(count);
   }
 
   /** Increment the notification handler error counter. */
   incrementNotificationHandlerErrorCount(): void {
     this.notificationHandlerErrorCount += 1;
+    notificationHandlerErrors.inc();
   }
 
   /**
@@ -89,11 +110,13 @@ export class MetricsCollector {
    */
   incrementAgencyForwardFailedCount(): void {
     this.agencyForwardFailedCount += 1;
+    notificationAgencyForwardFailed.inc();
   }
 
   /** Increment the count of missing template variable occurrences. */
   incrementMissingVariableCount(count: number = 1): void {
     this.notificationMissingVariableCount += count;
+    notificationMissingVariables.inc(count);
   }
 
   /**
@@ -110,8 +133,10 @@ export class MetricsCollector {
   }): void {
     const key = `${entry.api}|${entry.outcome}`;
     this.routingProviderCalls.set(key, (this.routingProviderCalls.get(key) ?? 0) + 1);
+    routingProviderCalls.inc({ api: entry.api, outcome: entry.outcome });
     if (entry.elements && entry.elements > 0) {
       this.routingMatrixElements += entry.elements;
+      promRoutingMatrixElements.inc(entry.elements);
     }
     if (entry.outcome !== 'OK') {
       const code = entry.code ?? entry.outcome;
@@ -119,6 +144,7 @@ export class MetricsCollector {
         code,
         (this.routingProviderFailuresByCode.get(code) ?? 0) + 1,
       );
+      routingProviderFailures.inc({ code });
     }
   }
 
@@ -129,6 +155,7 @@ export class MetricsCollector {
    */
   incrementDayPlansApproximate(reason: string): void {
     this.dayPlansApproximateTotal.set(reason, (this.dayPlansApproximateTotal.get(reason) ?? 0) + 1);
+    dayPlansApproximate.inc({ reason });
   }
 
   /**
@@ -138,6 +165,7 @@ export class MetricsCollector {
    */
   addSmsParts(templateCode: string, parts: number): void {
     this.smsPartsByTemplate.set(templateCode, (this.smsPartsByTemplate.get(templateCode) ?? 0) + parts);
+    smsParts.inc({ template_code: templateCode }, parts);
   }
 
   /**
@@ -148,10 +176,12 @@ export class MetricsCollector {
   incrementTenantEtaNoticeCount(kind: string, channel: string): void {
     const key = `${kind}|${channel}`;
     this.tenantEtaNoticeCounts.set(key, (this.tenantEtaNoticeCounts.get(key) ?? 0) + 1);
+    tenantEtaNotices.inc({ kind, channel });
   }
 
   httpRequestStart(): () => number {
     this.activeRequests += 1;
+    httpActiveRequests.inc();
     const start = performance.now();
     return () => {
       const durationMs = performance.now() - start;
@@ -166,6 +196,11 @@ export class MetricsCollector {
     durationMs: number,
   ): void {
     this.activeRequests = Math.max(0, this.activeRequests - 1);
+    httpActiveRequests.dec();
+    httpRequestDuration.observe(
+      { method, route, status_code: statusCode },
+      durationMs / 1000,
+    );
 
     // Increment request count
     const countKey = serializeHttpKey({ method, route, statusCode });
@@ -183,6 +218,8 @@ export class MetricsCollector {
   }
 
   jobExecuted(queue: string, status: 'success' | 'failure', durationMs: number): void {
+    jobDuration.observe({ queue, status }, durationMs / 1000);
+
     // Increment job count
     const countKey = serializeJobKey({ queue, status });
     this.jobCounts.set(countKey, (this.jobCounts.get(countKey) ?? 0) + 1);
@@ -196,6 +233,7 @@ export class MetricsCollector {
   }
 
   reset(): void {
+    resetPromMetrics();
     this.httpRequestCounts.clear();
     this.httpDurations.clear();
     this.activeRequests = 0;

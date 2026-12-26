@@ -20,6 +20,9 @@ primary_region = 'syd'
   PORT = '3000'
   LOG_LEVEL = 'info'
   JWT_ACCESS_TOKEN_TTL_MINUTES = '60'
+  # Private Prometheus port (scraped by Fly's managed Prometheus over 6PN).
+  # Deliberately NOT in [http_service], so it is never publicly routable.
+  METRICS_PORT = '9091'
 
 [http_service]
   internal_port = 3000
@@ -40,6 +43,10 @@ primary_region = 'syd'
   method = 'GET'
   timeout = '10s'
   path = '/ready'
+
+[[metrics]]
+  port = 9091
+  path = '/metrics/prometheus'
 
 [[vm]]
   size = 'shared-cpu-1x'
