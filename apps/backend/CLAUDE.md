@@ -828,6 +828,8 @@ OpenTelemetry request + DB tracing, **plugin-based and ESM-safe** — no `import
 - Queue stopped/accumulated
 - Continuous failure in external provider
 
+These, plus two hygiene warnings (geocoding backlog, JWT previous-key expiry), ship as PromQL rules in **`docs/observability/`**, alongside the Grafana dashboard JSON and a setup/README. They are applied by hand in `fly-metrics.net` (import the dashboard, recreate the rules as Grafana-managed alerts) — not deployed from the repo. When you add a `properfy_*` metric, update the dashboard + the metric reference in that README. **Multi-machine rule:** the shared-state gauges (`properfy_pgboss_failed_jobs`, `properfy_geocoding_failed_properties`, `properfy_jwt_previous_key_days_remaining`) are aggregated with `max`/`min by (app)`, never `sum`.
+
 ---
 
 ## 12. Database & migrations
