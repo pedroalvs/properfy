@@ -64,21 +64,58 @@ export function sanitizeSpanUrlAttributes(attributes: Record<string, unknown>): 
   }
 }
 
-type SanitizableSpan = { attributes: Record<string, unknown> };
-type UrlSanitizableExporter = {
+/**
+ * Exception-event attribute keys whose values are free text from arbitrary code
+ * paths and can embed a secret (a token quoted in an error, a Prisma error
+ * echoing query parameters). `exception.type` is kept for triage; the message
+ * and stacktrace are dropped.
+ */
+const EXCEPTION_FREE_TEXT_KEYS = ['exception.message', 'exception.stacktrace'];
+
+type SanitizableSpan = {
+  attributes: Record<string, unknown>;
+  events?: { name: string; attributes?: Record<string, unknown> }[];
+  status?: { code: number; message?: string };
+};
+
+/**
+ * Drop the free-text diagnostics a span can carry beyond its attributes:
+ * recorded-exception messages/stacktraces (keeping `exception.type`) and the
+ * status description. Like the URL sanitizer this runs at the exporter boundary,
+ * so it covers EVERY instrumentation (Fastify request spans, Prisma DB spans,
+ * any future one) rather than relying on per-instrumentation `recordExceptions`
+ * flags — one chokepoint before bytes leave the process.
+ */
+export function redactSpanDiagnostics(span: SanitizableSpan): void {
+  if (span.events) {
+    for (const event of span.events) {
+      if (!event.attributes) continue;
+      for (const key of EXCEPTION_FREE_TEXT_KEYS) {
+        if (event.attributes[key] !== undefined) delete event.attributes[key];
+      }
+    }
+  }
+  if (span.status?.message) span.status.message = '';
+}
+
+type SanitizableExporter = {
   export: (spans: SanitizableSpan[], resultCallback: (result: unknown) => void) => void;
 };
 
 /**
- * Wrap a SpanExporter so every batch is scrubbed by `sanitizeSpanUrlAttributes`
- * just before export. Mutates the exporter's `export` in place (the spans are
- * about to be serialised and discarded), preserving its other methods.
+ * Wrap a SpanExporter so every batch is scrubbed just before export: URL-bearing
+ * attributes (`sanitizeSpanUrlAttributes`) AND free-text diagnostics
+ * (`redactSpanDiagnostics`). Mutates the exporter's `export` in place (the spans
+ * are about to be serialised and discarded), preserving its other methods.
  */
-function installUrlSanitizer<E extends OTLPTraceExporter>(exporter: E): E {
-  const wrappable = exporter as unknown as UrlSanitizableExporter;
+function installSpanSanitizer<E extends OTLPTraceExporter>(exporter: E): E {
+  const wrappable = exporter as unknown as SanitizableExporter;
   const original = wrappable.export.bind(wrappable);
   wrappable.export = (spans, resultCallback) => {
-    for (const span of spans) sanitizeSpanUrlAttributes(span.attributes);
+    for (const span of spans) {
+      sanitizeSpanUrlAttributes(span.attributes);
+      redactSpanDiagnostics(span);
+    }
     original(spans, resultCallback);
   };
   return exporter;
@@ -103,8 +140,9 @@ export function initTracing(version: string = process.env['APP_VERSION'] ?? '0.0
   sdk = new NodeSDK({
     resource,
     // The exporter is wrapped so no span ever ships a raw URL (portal token in
-    // the path, bearer token in the query) to the trace backend.
-    traceExporter: installUrlSanitizer(new OTLPTraceExporter()),
+    // the path, bearer token in the query) nor free-text diagnostics (exception
+    // message/stacktrace, status message) to the trace backend.
+    traceExporter: installSpanSanitizer(new OTLPTraceExporter()),
     instrumentations: [new PrismaInstrumentation()],
   });
   sdk.start();
