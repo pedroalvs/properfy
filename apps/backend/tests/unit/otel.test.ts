@@ -4,6 +4,7 @@ import {
   UNMATCHED_ROUTE_LABEL,
   initTracing,
   isTracingEnabled,
+  redactSpanDiagnostics,
   sanitizeSpanUrlAttributes,
   shutdownTracing,
 } from '../../src/shared/infrastructure/otel';
@@ -118,6 +119,51 @@ describe('otel tracing bootstrap', () => {
         'http.response.status_code': 200,
         'db.system': 'postgresql',
       });
+    });
+  });
+
+  describe('redactSpanDiagnostics (no secret in exceptions/status)', () => {
+    const SECRET = 'ptkn_SECRET_abcdefghijklmnop';
+
+    it('drops exception message + stacktrace but keeps the type', () => {
+      const span = {
+        attributes: {},
+        events: [
+          {
+            name: 'exception',
+            attributes: {
+              'exception.type': 'ValidationError',
+              'exception.message': `portal token ${SECRET} is invalid`,
+              'exception.stacktrace': `Error: ${SECRET}\n  at handler (/app/x.js:1:1)`,
+              'exception.escaped': false,
+            },
+          },
+        ],
+      };
+      redactSpanDiagnostics(span);
+      const attrs = span.events[0].attributes;
+      expect(attrs['exception.type']).toBe('ValidationError');
+      expect(attrs['exception.escaped']).toBe(false);
+      expect(attrs['exception.message']).toBeUndefined();
+      expect(attrs['exception.stacktrace']).toBeUndefined();
+      for (const value of Object.values(attrs)) {
+        expect(String(value)).not.toContain(SECRET);
+      }
+    });
+
+    it('clears the status message', () => {
+      const span = {
+        attributes: {},
+        status: { code: 2, message: `DB error near ${SECRET}` },
+      };
+      redactSpanDiagnostics(span);
+      expect(span.status.message).toBe('');
+    });
+
+    it('is a no-op for a span with no events or status', () => {
+      const span = { attributes: { 'db.system': 'postgresql' } };
+      expect(() => redactSpanDiagnostics(span)).not.toThrow();
+      expect(span.attributes).toEqual({ 'db.system': 'postgresql' });
     });
   });
 });
