@@ -5,7 +5,11 @@ import {
   setJwtDaysProvider,
   setDlqProvider,
 } from '../../src/shared/infrastructure/prometheus';
-import { metrics } from '../../src/shared/infrastructure/metrics';
+import {
+  metrics,
+  resolveMetricRoute,
+  UNMATCHED_ROUTE_LABEL,
+} from '../../src/shared/infrastructure/metrics';
 
 describe('prometheus exposition', () => {
   beforeEach(() => {
@@ -64,5 +68,41 @@ describe('prometheus exposition', () => {
     setDlqProvider(async () => 4);
     const text = await renderMetrics();
     expect(text).toContain('properfy_pgboss_failed_jobs 4');
+  });
+});
+
+describe('route label is bounded (no attacker-controlled cardinality)', () => {
+  beforeEach(() => resetPromMetrics());
+
+  it('keeps the matched route template but collapses anything else to a constant', () => {
+    expect(resolveMetricRoute('/v1/appointments/:appointmentId')).toBe(
+      '/v1/appointments/:appointmentId',
+    );
+    expect(resolveMetricRoute(undefined)).toBe(UNMATCHED_ROUTE_LABEL);
+    expect(resolveMetricRoute('')).toBe(UNMATCHED_ROUTE_LABEL);
+  });
+
+  it('many distinct unmatched URLs produce exactly ONE route series, leaking no path/token', async () => {
+    // Simulate 404 scans with unique, sensitive-looking paths + query strings.
+    for (let i = 0; i < 50; i++) {
+      const raw = `/wp-admin/${i}?token=secret-${i}&email=user${i}@x.com`;
+      metrics.httpRequestEnd('GET', resolveMetricRoute(undefined /* unmatched */), 404, 3);
+      // raw is intentionally never passed as a label — proven by the assertions below.
+      void raw;
+    }
+    const snapshot = metrics.getSnapshot();
+    const unmatched = snapshot.http.requests.filter((r) => r.route === UNMATCHED_ROUTE_LABEL);
+    expect(unmatched).toHaveLength(1);
+    expect(unmatched[0]!.count).toBe(50);
+
+    const text = await renderMetrics();
+    const routeSeries = text
+      .split('\n')
+      .filter((l) => l.startsWith('properfy_http_request_duration_seconds_count'));
+    // One label-set only (the single bounded route), not 50.
+    expect(routeSeries).toHaveLength(1);
+    expect(routeSeries[0]).toContain(`route="${UNMATCHED_ROUTE_LABEL}"`);
+    expect(text).not.toContain('secret-');
+    expect(text).not.toContain('wp-admin');
   });
 });

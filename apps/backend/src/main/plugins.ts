@@ -11,7 +11,7 @@ import {
   validatorCompiler,
 } from 'fastify-type-provider-zod';
 import { getEnv } from './env';
-import { metrics } from '../shared/infrastructure/metrics';
+import { metrics, resolveMetricRoute } from '../shared/infrastructure/metrics';
 import { TooManyRequestsError, ForbiddenError } from '../shared/domain/errors';
 import { clientIp } from '../shared/interfaces/client-ip';
 
@@ -151,7 +151,9 @@ export async function registerPlugins(app: FastifyInstance): Promise<void> {
     const timer = (request as any).__metricsTimer as (() => number) | undefined;
     if (timer) {
       const durationMs = timer();
-      const route = request.routeOptions?.url ?? request.url;
+      // Only the matched route template is a safe (bounded) label; an unmatched
+      // request must never label with its raw URL (cardinality + telemetry leak).
+      const route = resolveMetricRoute(request.routeOptions?.url);
       metrics.httpRequestEnd(request.method, route, reply.statusCode, durationMs);
     }
     done();

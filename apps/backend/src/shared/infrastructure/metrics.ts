@@ -18,6 +18,24 @@ import {
 
 const startTime = Date.now();
 
+/**
+ * Label used for requests that matched no route (404s, probes, scanners).
+ * Raw request URLs are attacker-controlled and unbounded, so they must NEVER
+ * become a metric label value — doing so explodes time-series cardinality
+ * (one histogram per distinct URL → memory blow-up) and leaks path/query data
+ * into telemetry. We only ever label with the matched route TEMPLATE.
+ */
+export const UNMATCHED_ROUTE_LABEL = '__unmatched__';
+
+/**
+ * Resolve the bounded `route` metric label from Fastify's matched route template
+ * (`request.routeOptions.url`, e.g. `/v1/appointments/:appointmentId`). Any
+ * unmatched request collapses to {@link UNMATCHED_ROUTE_LABEL} — never the raw URL.
+ */
+export function resolveMetricRoute(routeTemplate: string | undefined): string {
+  return routeTemplate && routeTemplate.length > 0 ? routeTemplate : UNMATCHED_ROUTE_LABEL;
+}
+
 interface HttpMetricKey {
   method: string;
   route: string;
