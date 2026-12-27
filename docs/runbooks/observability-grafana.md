@@ -64,12 +64,14 @@ there is no scrape config to write. After a deploy:
 
 1. `fly-metrics.net` → your org → **Dashboards → New → Import**.
 2. Upload `docs/observability/grafana-dashboard.json` (or paste its contents).
-3. When prompted for the **`DS_PROMETHEUS`** input, pick the Fly-managed
-   **Prometheus** datasource (nothing is hard-coded).
-4. Open the dashboard and set the **`App`** variable (top-left) to the
+   It's pinned to the Fly-managed Prometheus datasource
+   (`uid: prometheus_on_fly`, the same across the org's apps), so there is no
+   datasource prompt — it imports in one click. (Only if your org's Prometheus
+   uses a different uid: repoint the panels' datasource after import.)
+3. Open the dashboard and set the **`App`** variable (top-left) to the
    environment you're viewing (`properfy-api`, `-staging`, or `-dev`). Every
    panel is scoped to it.
-5. Sanity-check a few panels populate: *Request rate*, *Request latency
+4. Sanity-check a few panels populate: *Request rate*, *Request latency
    (p50/p95/p99)*, *Resident memory*. Low-traffic panels (day-plan approximate,
    SMS parts, tenant-ETA notices, routing failures) stay empty until the first
    such event — that's expected, not a broken panel.

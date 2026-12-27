@@ -24,11 +24,11 @@ recommended) and are **not** part of these dashboards; logs carry `trace_id`/
 ## Import the dashboard
 
 1. `fly-metrics.net` → your org → **Dashboards → New → Import**.
-2. Upload `grafana-dashboard.json` (or paste its contents).
-3. When prompted, pick the **Prometheus** datasource (the Fly-managed one;
-   the dashboard declares it as the `DS_PROMETHEUS` input so nothing is
-   hard-coded).
-4. The dashboard has an **`app`** variable — select `properfy-api` (prod),
+2. Upload `grafana-dashboard.json` (or paste its contents). It's pinned to the
+   Fly-managed Prometheus datasource (`uid: prometheus_on_fly`), so there's no
+   datasource prompt — it imports in one click. (If your org's Prometheus has a
+   different uid, repoint the panels' datasource after import.)
+3. The dashboard has an **`app`** variable — select `properfy-api` (prod),
    `properfy-api-staging`, or `properfy-api-dev`. Every panel is scoped to it.
 
 ## Create the alerts
