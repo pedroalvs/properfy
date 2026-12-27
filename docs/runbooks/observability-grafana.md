@@ -166,8 +166,17 @@ The next boot is a clean no-op again.
 
 ## 6. Troubleshooting
 
+- **`App` dropdown shows `None` and every panel is "No data".** The `App`
+  variable is populated from `label_values(properfy_http_active_requests, app)`.
+  If it's empty: (a) Prometheus hasn't scraped the app yet — confirm with
+  `up{app="properfy-api-dev"}` in Explore; or (b) the scrape works but the panel
+  queries filter on `app="None"`. Pick the app in the dropdown once it lists one.
+  (The variable is intentionally sourced from the always-present
+  `properfy_http_active_requests` gauge, not the HTTP-count histogram, so a
+  freshly-deployed or idle app still populates it without needing live traffic.)
 - **`up` present but `properfy_*` empty.** Counters materialise on first
-  increment; hit an endpoint / wait for a job. Gauges (DLQ, geocoding, JWT) and
+  increment; hit a non-skipped endpoint (`/health`, `/ready`, `/metrics` are
+  excluded) or wait for a job. Gauges (DLQ, geocoding, JWT, active-requests) and
   default `process_*`/`nodejs_*` appear immediately at scrape.
 - **No `up` / target missing.** The app likely predates the metrics code, or
   `METRICS_PORT` is unset — redeploy from a branch that has the `[[metrics]]`
