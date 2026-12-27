@@ -83,34 +83,73 @@ Re-importing after a repo change: delete the old dashboard or import with
 
 ## 3. Create the alerts (Grafana-managed)
 
-Fly's managed Prometheus does not ingest custom alerting rules, so alerts are
-created in Grafana. `docs/observability/prometheus-alerts.yml` is the source of
-truth for each rule's `expr`, `for:` and `severity`. For each rule:
+Fly's managed Prometheus does not ingest custom alerting rules, so each alert is
+recreated as a **Grafana-managed** alert. `docs/observability/prometheus-alerts.yml`
+is the source of truth for each rule's `expr`, `for:` and `severity` (and loads
+directly only on a self-hosted Prometheus).
 
-1. **Alerting → Alert rules → New alert rule.**
-2. Query = the rule's `expr` (Prometheus datasource). Leave `app` unscoped so one
-   rule covers all environments, or append `{app="properfy-api"}` to alert on
-   prod only.
-3. **Pending period** = the rule's `for:` value.
-4. Add the `severity` label and the `summary`/`description` annotations from the
-   YAML.
-5. Point it at your contact point (email / Slack) and save.
+### 3.1 One-time setup
 
-Rules to create (all in `prometheus-alerts.yml`):
+1. **Contact point** — **Alerting → Contact points → Add contact point**. Pick
+   Email or Slack, fill the target, **Test**, save.
+2. *(Optional)* **Notification policy** — **Alerting → Notification policies**. Add
+   a nested policy matching `severity = critical` → an urgent contact point; the
+   default handles `warning`. Skip this and everything goes to the default point.
 
-| Alert | Fires when | For |
-|---|---|---|
-| `HighHttp5xxRate` | 5xx share > 2% | 5m |
-| `HighApiLatencyP95` | p95 latency > 1s | 10m |
-| `QueueBacklogGrowing` | DLQ depth (`max by (app)`) > 10 | 10m |
-| `QueueStalled` | no job completed in 15m | 15m |
-| `ExternalProviderFailing` | routing failures sustained | 10m |
-| `GeocodingBacklog` | FAILED geocoding (`max by (app)`) > 20 | 1h |
-| `JwtPreviousKeyExpiringSoon` | previous key < 3 days (`min by (app)`) | 1h |
+### 3.2 Per-alert recipe
+
+A Grafana-managed rule is *query → reduce (last) → threshold*. Paste the metric
+expression **without** the `> x` comparison, and set `x` as the **threshold
+condition** in the UI — so the rule shows the real value and the condition is
+explicit. For each rule in 3.3:
+
+1. **Alerting → Alert rules → New alert rule**, name it.
+2. **Query A** → datasource **Prometheus** (`prometheus_on_fly`), paste the query.
+3. Keep the default **Reduce** (Last) + **Threshold** expressions; set the
+   Threshold to the condition shown and make it the alert condition.
+4. **Pending period** = the `for` value.
+5. **Labels** → `severity = critical|warning`. **Annotations** → `summary` /
+   `description` from the YAML.
+6. Pick a folder/evaluation group, **Save**.
+
+Leave `app` **unscoped** on every rule except `QueueStalled` — one rule then
+covers dev + staging + prod and `{{ $labels.app }}` names the firing env. The
+shared-state gauges (`pgboss_failed_jobs`, `geocoding_failed_properties`,
+`jwt_previous_key_days_remaining`) use `max`/`min by (app)` as shown — never
+`sum`, since every machine reports the same value.
+
+### 3.3 The rules
+
+**Minimum viable set = the three "Essential" rules** (error spikes, stuck jobs,
+auth-key deadline). Add the rest as real traffic reveals sensible thresholds.
+
+**Essential**
+
+- **HighHttp5xxRate** · critical · for `5m` · **No Data → Normal**
+  `sum by (app) (rate(properfy_http_request_duration_seconds_count{status_code=~"5.."}[5m])) / sum by (app) (rate(properfy_http_request_duration_seconds_count[5m]))`
+  → **IS ABOVE `0.02`**
+- **QueueBacklogGrowing** (DLQ) · critical · for `10m`
+  `max by (app) (properfy_pgboss_failed_jobs)` → **IS ABOVE `10`**
+- **JwtPreviousKeyExpiringSoon** · warning · for `1h`
+  `min by (app) (properfy_jwt_previous_key_days_remaining)` → **IS BELOW `3`**
+
+**Important**
+
+- **HighApiLatencyP95** · warning · for `10m`
+  `histogram_quantile(0.95, sum by (app, le) (rate(properfy_http_request_duration_seconds_bucket[5m])))` → **IS ABOVE `1`** (seconds)
+- **ExternalProviderFailing** (Mapbox) · warning · for `10m`
+  `sum by (app) (rate(properfy_routing_provider_failures_total[10m]))` → **IS ABOVE `0.1`**
+
+**Hygiene**
+
+- **GeocodingBacklog** · warning · for `1h`
+  `max by (app) (properfy_geocoding_failed_properties)` → **IS ABOVE `20`**
+- **QueueStalled** · warning · for `15m` · **prod only**
+  `sum by (app) (increase(properfy_job_duration_seconds_count{app="properfy-api"}[15m]))` → **IS BELOW `1`**
 
 > **Tune `QueueStalled` per env.** In an idle DEV/STAGING overnight no job may run
-> for long stretches; scope this rule to `properfy-api` (prod) or widen the window
-> if it's noisy. There is no dedicated heartbeat metric.
+> for long stretches; it is scoped to `properfy-api` (prod) above for that reason.
+> Widen the window if it's still noisy. There is no dedicated heartbeat metric.
 
 ---
 
