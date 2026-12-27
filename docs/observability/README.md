@@ -10,6 +10,10 @@ Traces (OpenTelemetry) go to a separate backend (Grafana Cloud Tempo
 recommended) and are **not** part of these dashboards; logs carry `trace_id`/
 `span_id` so you can pivot log → trace there.
 
+> For the full operator walkthrough — verifying the scrape, importing this
+> dashboard, creating the alerts, and enabling tracing per environment — see
+> **`docs/runbooks/observability-grafana.md`**.
+
 ## Files
 
 | File | What it is | How to apply |
