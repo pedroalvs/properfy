@@ -1,0 +1,106 @@
+{
+  "__requires": [
+    { "type": "grafana", "id": "grafana", "name": "Grafana", "version": "10.0.0" },
+    { "type": "datasource", "id": "prometheus", "name": "Prometheus", "version": "1.0.0" }
+  ],
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 1,
+  "tags": ["properfy", "machines", "fly"],
+  "templating": {
+    "list": [
+      {
+        "name": "app",
+        "label": "App",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+        "definition": "label_values(fly_instance_up, app)",
+        "query": "label_values(fly_instance_up, app)",
+        "refresh": 2,
+        "sort": 1,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "title": "Properfy — Machines (Fly)",
+  "uid": "properfy-machines",
+  "panels": [
+    { "id": 1, "type": "row", "title": "Health & CPU", "collapsed": false, "gridPos": { "x": 0, "y": 0, "w": 24, "h": 1 } },
+    {
+      "id": 2, "type": "stat", "title": "Machines up",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 0, "y": 1, "w": 6, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "thresholds": { "mode": "absolute", "steps": [ { "color": "red", "value": null }, { "color": "green", "value": 1 } ] } }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "textMode": "value", "reduceOptions": { "calc": ["lastNotNull"], "fields": "", "values": false } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "sum(fly_instance_up{app=\"$app\"})", "legendFormat": "up" }
+      ]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "CPU utilization % by machine",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 6, "y": 1, "w": 9, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "(1 - avg by (instance) (rate(fly_instance_cpu{app=\"$app\",mode=\"idle\"}[5m]))) * 100", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Load average",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 15, "y": 1, "w": 9, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0, "custom": { "drawStyle": "line", "fillOpacity": 0 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "avg by (window) (fly_instance_load_average{app=\"$app\"})", "legendFormat": "load {{window}}" }
+      ]
+    },
+    { "id": 5, "type": "row", "title": "Memory", "collapsed": false, "gridPos": { "x": 0, "y": 9, "w": 24, "h": 1 } },
+    {
+      "id": 6, "type": "timeseries", "title": "Memory used % by machine",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 0, "y": 10, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "percent", "min": 0, "max": 100, "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "(1 - sum by (instance) (fly_instance_memory_mem_available{app=\"$app\"}) / sum by (instance) (fly_instance_memory_mem_total{app=\"$app\"})) * 100", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Memory available by machine",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 12, "y": 10, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "bytes", "min": 0, "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "sum by (instance) (fly_instance_memory_mem_available{app=\"$app\"})", "legendFormat": "{{instance}}" }
+      ]
+    },
+    { "id": 8, "type": "row", "title": "Network", "collapsed": false, "gridPos": { "x": 0, "y": 18, "w": 24, "h": 1 } },
+    {
+      "id": 9, "type": "timeseries", "title": "Network in (per machine)",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 0, "y": 19, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "Bps", "min": 0, "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "sum by (instance) (rate(fly_instance_net_recv_bytes{app=\"$app\"}[5m]))", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Network out (per machine)",
+      "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" },
+      "gridPos": { "x": 12, "y": 19, "w": 12, "h": 8 },
+      "fieldConfig": { "defaults": { "unit": "Bps", "min": 0, "custom": { "drawStyle": "line", "fillOpacity": 10 } }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "refId": "A", "datasource": { "type": "prometheus", "uid": "prometheus_on_fly" }, "expr": "sum by (instance) (rate(fly_instance_net_sent_bytes{app=\"$app\"}[5m]))", "legendFormat": "{{instance}}" }
+      ]
+    }
+  ]
+}

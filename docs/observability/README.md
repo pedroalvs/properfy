@@ -18,8 +18,16 @@ recommended) and are **not** part of these dashboards; logs carry `trace_id`/
 
 | File | What it is | How to apply |
 |---|---|---|
-| `grafana-dashboard.json` | One Grafana dashboard, all backend signals | Import in Grafana (below) |
+| `grafana-dashboard.json` | Application dashboard — the `properfy_*` app signals (HTTP, jobs, domain, runtime) | Import in Grafana (below) |
+| `grafana-machines-dashboard.json` | Machine dashboard — Fly's built-in **`fly_*`** host metrics (CPU, load, memory, network per machine) | Import in Grafana (below) |
 | `prometheus-alerts.yml` | Alert rules (expr / for / severity) as portable Prometheus rules | Recreate as Grafana-managed alerts (below) |
+
+> **App vs. machine metrics.** `properfy_*` metrics come from the backend's own
+> exposition (port 9091); `fly_*` metrics are published by Fly about the VM itself
+> and need no instrumentation. Both land in the same Prometheus, so both dashboards
+> use the same `prometheus_on_fly` datasource and `app` variable. The machine
+> dashboard's `fly_*` metric names follow Fly's current reference — if a panel
+> reads empty, confirm the name in Explore (type `fly_`) and adjust.
 
 ## Import the dashboard
 
