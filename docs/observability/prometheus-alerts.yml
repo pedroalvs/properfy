@@ -1,0 +1,94 @@
+# Properfy backend alert rules.
+#
+# Source of truth for each alert's PromQL / `for:` / severity. Fly's managed
+# Prometheus does not ingest custom rules, so recreate each as a GRAFANA-managed
+# alert (see README.md). Valid as-is for a self-hosted Prometheus too.
+#
+# Covers the four signals in apps/backend/CLAUDE.md §11 (5xx spike, latency over
+# threshold, queue stopped/accumulated, continuous external-provider failure)
+# plus two warning-level hygiene alerts. Thresholds are starting points — tune
+# against real traffic. Aggregations follow the multi-machine rules in README.md
+# (shared-state gauges use max/min by (app), never sum).
+groups:
+  - name: properfy-backend
+    rules:
+      - alert: HighHttp5xxRate
+        # 5xx share of all requests, per app, over 5m.
+        expr: |
+          sum by (app) (rate(properfy_http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+            /
+          sum by (app) (rate(properfy_http_request_duration_seconds_count[5m]))
+            > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "5xx error ratio above 2% on {{ $labels.app }}"
+          description: "More than 2% of requests are 5xx over the last 5 minutes."
+
+      - alert: HighApiLatencyP95
+        # p95 request latency per app, over 5m, sustained 10m.
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (app, le) (rate(properfy_http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "API p95 latency above 1s on {{ $labels.app }}"
+          description: "95th-percentile request latency has exceeded 1s for 10 minutes."
+
+      - alert: QueueBacklogGrowing
+        # DLQ depth: pg-boss jobs stuck in the failed state. Shared gauge → max by (app).
+        expr: max by (app) (properfy_pgboss_failed_jobs) > 10
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "pg-boss DLQ depth above 10 on {{ $labels.app }}"
+          description: "More than 10 jobs are in the failed state. Inspect pgboss.job WHERE state='failed' and resume with idempotency active."
+
+      - alert: QueueStalled
+        # No job of ANY queue has completed in 15m while the worker should be running.
+        # NOTE: in a genuinely idle environment (dev/staging overnight) no job may
+        # run for long stretches — scope this alert to prod, or raise the window,
+        # if it is noisy. There is no dedicated heartbeat metric today.
+        expr: sum by (app) (increase(properfy_job_duration_seconds_count[15m])) == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No pg-boss jobs completed in 15m on {{ $labels.app }}"
+          description: "The worker may have stopped. Expected recurring jobs (sweeps, reminders) produce completions continuously in prod."
+
+      - alert: ExternalProviderFailing
+        # Sustained Mapbox routing-provider failures (any error code).
+        expr: sum by (app) (rate(properfy_routing_provider_failures_total[10m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Routing provider failing on {{ $labels.app }}"
+          description: "Mapbox routing failures sustained over 10 minutes. Check the mapbox integration config, token and rate-limit buckets; the kill switch DAY_PLAN_ROUTING_PROVIDER=stub forces the fallback."
+
+      - alert: GeocodingBacklog
+        # Properties stuck in FAILED geocoding. Shared gauge → max by (app).
+        expr: max by (app) (properfy_geocoding_failed_properties) > 20
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Geocoding backlog above 20 on {{ $labels.app }}"
+          description: "More than 20 properties are in FAILED geocoding status for over an hour. Check the Mapbox token (no browser URL restriction server-side) and the geocode-retry job."
+
+      - alert: JwtPreviousKeyExpiringSoon
+        # Rotation reminder. Shared gauge → min by (app) (the most urgent countdown).
+        expr: min by (app) (properfy_jwt_previous_key_days_remaining) < 3
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "Previous JWT signing key expires in under 3 days on {{ $labels.app }}"
+          description: "Complete the key rotation before the previous key is rejected, or in-flight tokens signed with it will fail verification."

@@ -1,5 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import pino from 'pino';
+import {
+  context,
+  ROOT_CONTEXT,
+  TraceFlags,
+  trace,
+  type Context,
+  type ContextManager,
+} from '@opentelemetry/api';
 import { requestContextMixin } from '../logger-mixin';
 import { runWithRequestContext } from '../request-context';
 import { ExpireTokensWorker } from '../../../modules/rental-tenant-portal/infrastructure/workers/expire-tokens.worker';
@@ -40,5 +48,104 @@ describe('worker logs carry request_id via the mixin (WI-B7 / #506)', () => {
     // This is the assertion that fails if the mixin is ever removed.
     expect(workerLine.request_id).toBe('job-req-1');
     expect(workerLine.expiredCount).toBe(2);
+  });
+});
+
+const TRACE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const SPAN_ID = 'bbbbbbbbbbbbbbbb';
+
+/**
+ * A minimal synchronous ContextManager. The OTel API's default manager never
+ * propagates, so `context.with(setSpan(...))` would not reach getActiveSpan().
+ * This one sets/restores a single active context around a synchronous callback —
+ * enough to exercise the mixin, with no dependency on context-async-hooks.
+ */
+class SyncContextManager implements ContextManager {
+  private _active: Context = ROOT_CONTEXT;
+
+  active(): Context {
+    return this._active;
+  }
+
+  with<A extends unknown[], F extends (...args: A) => ReturnType<F>>(
+    ctx: Context,
+    fn: F,
+    thisArg?: ThisParameterType<F>,
+    ...args: A
+  ): ReturnType<F> {
+    const previous = this._active;
+    this._active = ctx;
+    try {
+      return fn.call(thisArg, ...args);
+    } finally {
+      this._active = previous;
+    }
+  }
+
+  bind<T>(_ctx: Context, target: T): T {
+    return target;
+  }
+
+  enable(): this {
+    return this;
+  }
+
+  disable(): this {
+    this._active = ROOT_CONTEXT;
+    return this;
+  }
+}
+
+function withActiveSpan<T>(
+  spanContext: { traceId: string; spanId: string; traceFlags: number },
+  fn: () => T,
+): T {
+  const span = trace.wrapSpanContext(spanContext);
+  return context.with(trace.setSpan(context.active(), span), fn);
+}
+
+describe('requestContextMixin trace correlation (PR-2 OTel)', () => {
+  beforeAll(() => {
+    context.setGlobalContextManager(new SyncContextManager());
+  });
+
+  afterAll(() => {
+    context.disable();
+  });
+
+  it('stamps trace_id / span_id from a valid active span', () => {
+    const fields = withActiveSpan(
+      { traceId: TRACE_ID, spanId: SPAN_ID, traceFlags: TraceFlags.SAMPLED },
+      () => requestContextMixin(),
+    );
+    expect(fields.trace_id).toBe(TRACE_ID);
+    expect(fields.span_id).toBe(SPAN_ID);
+  });
+
+  it('correlates request context AND trace when both are present', () => {
+    const fields = runWithRequestContext({ requestId: 'req-2' }, () =>
+      withActiveSpan(
+        { traceId: TRACE_ID, spanId: SPAN_ID, traceFlags: TraceFlags.SAMPLED },
+        () => requestContextMixin(),
+      ),
+    );
+    expect(fields).toMatchObject({
+      request_id: 'req-2',
+      trace_id: TRACE_ID,
+      span_id: SPAN_ID,
+    });
+  });
+
+  it('ignores an invalid (all-zero) span context', () => {
+    const fields = withActiveSpan(
+      {
+        traceId: '00000000000000000000000000000000',
+        spanId: '0000000000000000',
+        traceFlags: TraceFlags.NONE,
+      },
+      () => requestContextMixin(),
+    );
+    expect(fields.trace_id).toBeUndefined();
+    expect(fields.span_id).toBeUndefined();
   });
 });

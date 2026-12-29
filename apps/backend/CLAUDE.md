@@ -802,14 +802,25 @@ await boss.schedule('notification.reminder', '0 8 * * *', {})
 
 ### Metrics
 
-- API: latency (p50/p95/p99), error rate (4xx/5xx), throughput
-- Workers/queue: queue size, message age, retries, failures, DLQ
-- Notifications: sent, delivered, failed, avg delivery time
+Two views of the same signals, both fed by the single `MetricsCollector` (`shared/infrastructure/metrics.ts`):
+
+- **JSON** `GET /metrics` (public route, no auth) — `MetricsCollector.getSnapshot()`, for humans/debug. Unchanged; tests in `tests/unit/metrics.test.ts` assert its exact shape.
+- **Prometheus** text exposition — `shared/infrastructure/prometheus.ts` (prom-client, own `Registry`, all metrics prefixed `properfy_`). `MetricsCollector` mirrors every signal into prom-client alongside the in-memory maps: HTTP and job latency are **Histograms** (`properfy_http_request_duration_seconds`, `properfy_job_duration_seconds` → real p50/p95/p99 via `histogram_quantile`), the rest Counters/Gauges (routing calls/failures, SMS parts, tenant-ETA notices, notification errors, geocoding failures, JWT key days, DLQ depth). `collectDefaultMetrics` adds process/runtime metrics. Counters are **monotonic** — `reset()` is never called in prod; when it is (one unit test) it also calls `resetPromMetrics()`.
+- **Served privately, never publicly.** The exposition is on a **dedicated port `METRICS_PORT` (9091)** via a standalone `http` server (`shared/infrastructure/metrics-server.ts`, path `/metrics/prometheus`), NOT a Fastify route — because anything on the public `internal_port` 3000 is edge-routable. The port is absent from `[http_service]`, so Fly's managed Prometheus reaches it over the private 6PN network while the public edge never routes to it. Started only when `METRICS_PORT` is set (all three `fly.*.toml`); unset locally/in tests, so nothing extra listens. Grafana is Fly's hosted `fly-metrics.net` (no infra to deploy). The DLQ gauge (`properfy_pgboss_failed_jobs`) and JWT gauge are pull-based (`setDlqProvider`/`setJwtGaugeProvider`, wired in `server.ts`/`routes.ts`, read at scrape time).
+- Adding a signal: add the counter/gauge/histogram to `prometheus.ts`, increment it in the matching `MetricsCollector` method (one call site), done.
+- **Label cardinality is bounded by construction.** The HTTP `route` label is ALWAYS the matched Fastify route template (`request.routeOptions.url`, e.g. `/v1/appointments/:appointmentId`); an unmatched request (404s, scanners) collapses to the constant `UNMATCHED_ROUTE_LABEL` (`__unmatched__`) via `resolveMetricRoute` — the raw URL is **never** a label (it is attacker-controlled → unbounded time-series + path/token leakage into telemetry). Never add a label whose value comes from untrusted/unbounded input (raw URL, id, email, token).
 
 ### Tracing
 
-- OpenTelemetry for API and workers on critical flows
-- Correlate `trace_id` with logs
+OpenTelemetry request + DB tracing, **plugin-based and ESM-safe** — no `import-in-the-middle` loader hook, no `--import` preload, no Dockerfile change. `shared/infrastructure/otel.ts` owns the SDK:
+
+- **One on/off switch:** `isTracingEnabled()` = `Boolean(OTEL_EXPORTER_OTLP_ENDPOINT)`. Unset (local, tests, any env without the secret) ⇒ the SDK never starts, `@fastify/otel` is never registered (dynamic import, so it stays out of the module graph), and the trace fields are simply absent from logs. Nothing to configure to keep tracing off.
+- **`initTracing()`** (first line of `start()` in `server.ts`, **before** `createApp()`/the Prisma client, since `@prisma/instrumentation` taps the engine at init) starts a `NodeSDK` with an `OTLPTraceExporter` (OTLP/HTTP; reads `OTEL_EXPORTER_OTLP_ENDPOINT` + `OTEL_EXPORTER_OTLP_HEADERS` itself), a resource of `service.name` (`properfy-api`, override via `OTEL_SERVICE_NAME`) + `service.version` + `deployment.environment.name`, and `PrismaInstrumentation` for DB spans. It is idempotent and returns `false` on a no-op. **`shutdownTracing()`** flushes buffered spans on SIGTERM/SIGINT (wired as `createShutdownHandler`'s optional `onBeforeExit`).
+- **Request spans** come from `@fastify/otel` (`FastifyOtelInstrumentation.plugin()`), registered **first** in `registerPlugins` (so the server span is the outermost wrapper and precedes route registration) and only when `isTracingEnabled()`.
+- **Log↔trace correlation** is free via the pino `mixin` (`logger-mixin.ts`): `requestContextMixin` stamps `trace_id`/`span_id` from the ambient `trace.getActiveSpan()?.spanContext()` (guarded by `isSpanContextValid`, so a non-recording/all-zero context never leaks a meaningless id), alongside the existing `request_id`/`tenant_id`/`user_id`. No handler passes a span around.
+- **No raw URL is ever exported** (same leak class as the Prometheus route label). `@fastify/otel` seeds `url.path` with the raw `request.url` — which carries the rental-tenant portal `:token` in the path and bearer tokens (e.g. the MobileMessage webhook `?token=`) in the query string. Two guards: the plugin `requestHook` overwrites `url.path` with the bounded route template via `resolveMetricRoute` (`__unmatched__` for a 404), and `otel.ts`'s exporter wrapper (`installSpanSanitizer`, applied to every span batch) replaces every URL-bearing attribute (`url.path`/`url.full`/`http.url`/`http.target`) with the `http.route` template or `__unmatched__` and drops `url.query`. Keep both; never add a span attribute whose value comes from an untrusted/unbounded URL.
+- **No free-text diagnostics are exported either.** The same exporter wrapper runs `redactSpanDiagnostics` on every span: it drops recorded-exception `exception.message`/`exception.stacktrace` (keeping `exception.type` for triage) and clears `status.message`, because those are free text from arbitrary code paths and can embed a token or Prisma query params. It runs at the exporter boundary so it covers every instrumentation (Fastify, Prisma, any future one), not just one `recordExceptions` flag.
+- **The endpoint and its auth header are Fly secrets** (`fly secrets set OTEL_EXPORTER_OTLP_ENDPOINT=… OTEL_EXPORTER_OTLP_HEADERS=…`), **never** in `fly.*.toml`. Recommended backend: Grafana Cloud Tempo (free tier), queryable from the same `fly-metrics.net` Grafana as the Prometheus metrics. Outbound HTTP-client spans are deferred.
 
 ### Alerts
 
@@ -817,6 +828,8 @@ await boss.schedule('notification.reminder', '0 8 * * *', {})
 - Latency above threshold
 - Queue stopped/accumulated
 - Continuous failure in external provider
+
+These, plus two hygiene warnings (geocoding backlog, JWT previous-key expiry), ship as PromQL rules in **`docs/observability/`**, alongside the Grafana dashboard JSON and a setup/README. They are applied by hand in `fly-metrics.net` (import the dashboard, recreate the rules as Grafana-managed alerts) — not deployed from the repo. When you add a `properfy_*` metric, update the dashboard + the metric reference in that README. **Multi-machine rule:** the shared-state gauges (`properfy_pgboss_failed_jobs`, `properfy_geocoding_failed_properties`, `properfy_jwt_previous_key_days_remaining`) are aggregated with `max`/`min by (app)`, never `sum`.
 
 ---
 
