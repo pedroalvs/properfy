@@ -24,19 +24,46 @@ recommended) and are **not** part of these dashboards; logs carry `trace_id`/
 
 > **App vs. machine metrics.** `properfy_*` metrics come from the backend's own
 > exposition (port 9091); `fly_*` metrics are published by Fly about the VM itself
-> and need no instrumentation. Both land in the same Prometheus, so both dashboards
-> use the same `prometheus_on_fly` datasource and `app` variable. The machine
-> dashboard's `fly_*` metric names follow Fly's current reference — if a panel
-> reads empty, confirm the name in Explore (type `fly_`) and adjust.
+> and need no instrumentation. Both land in the **same** Fly Prometheus, so one
+> datasource serves both dashboards. The machine dashboard's `fly_*` metric names
+> follow Fly's current reference — if a panel reads empty, confirm the name in
+> Explore (type `fly_`) and adjust.
 
-## Import the dashboard
+## Where to run these
 
-1. `fly-metrics.net` → your org → **Dashboards → New → Import**.
-2. Upload `grafana-dashboard.json` (or paste its contents). It's pinned to the
-   Fly-managed Prometheus datasource (`uid: prometheus_on_fly`), so there's no
-   datasource prompt — it imports in one click. (If your org's Prometheus has a
-   different uid, repoint the panels' datasource after import.)
-3. The dashboard has an **`app`** variable — select `properfy-api` (prod),
+There are two Grafanas in play; pick one and point both dashboards at its
+Prometheus:
+
+- **`fly-metrics.net`** — Fly's hosted Grafana. Its Prometheus datasource is
+  already wired (uid `prometheus_on_fly`) and holds **both** `properfy_*` and
+  `fly_*`. Nothing to set up. (Traces/Tempo are not here — see §Tracing.)
+- **Grafana Cloud** (or any other Grafana) — add Fly's Prometheus as a datasource
+  yourself (below). Useful when you want metrics **and** traces (Tempo) in one
+  place.
+
+### Add Fly's Prometheus to another Grafana (e.g. Grafana Cloud)
+
+1. **Connections → Data sources → Add data source → Prometheus**.
+2. **Prometheus server URL:** `https://api.fly.io/prometheus/<org-slug>` (no
+   trailing slash, no leading space). Find the slug with `fly orgs list`.
+3. **Authentication: "No Authentication"**, then under **HTTP headers → Add
+   header**: `Authorization` = `FlyV1 <token>`. **The scheme is `FlyV1`, not
+   `Bearer`** — a `Bearer` token returns `401`. Create the token with
+   `fly tokens create readonly` (its output already starts with `FlyV1 `; paste
+   the whole thing). A personal `fly auth token` macaroon is **not** accepted by
+   this API.
+4. **Save & test** → should be green. A `401` means the header scheme/token is
+   wrong; `"resolving organization"` means the slug is wrong; `invalid URI`
+   means a stray space in the URL.
+
+## Import a dashboard
+
+1. Grafana → **Dashboards → New → Import**.
+2. Upload `grafana-dashboard.json` (app) or `grafana-machines-dashboard.json`
+   (machine), or paste its contents.
+3. When prompted, pick the Prometheus datasource — `prometheus_on_fly` on
+   `fly-metrics.net`, or the Fly Prometheus datasource you added in Grafana Cloud.
+4. Each dashboard has an **`app`** variable — select `properfy-api` (prod),
    `properfy-api-staging`, or `properfy-api-dev`. Every panel is scoped to it.
 
 ## Create the alerts
